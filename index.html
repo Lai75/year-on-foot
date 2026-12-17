@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>走过的一年 · 年历放映</title>
+<style>
+:root{--serif:'Songti SC','Noto Serif SC','STSong','Source Han Serif SC',Georgia,serif;--mono:ui-monospace,'SF Mono','JetBrains Mono',Consolas,monospace;--sans:-apple-system,'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif}
+[data-theme=darkroom]{--bg:#0c0a09;--bg2:#1d1712;--card:#171310;--line:rgba(245,239,230,.14);--ink:#f5efe6;--dim:#a99c8a;--accent:#d99b52;--paper:#efe6d6;--shadow:rgba(0,0,0,.6);--glow:rgba(217,155,82,.16);--vig:rgba(0,0,0,.85);--grain:.16;--coat:#c8603a;--dimbg:rgba(8,6,5,.84)}
+[data-theme=cream]{--bg:#f1ebe0;--bg2:#f8f3ea;--card:#fffaf1;--line:rgba(35,31,28,.14);--ink:#231f1c;--dim:#7a6d61;--accent:#a65d3f;--paper:#fffaf1;--shadow:rgba(60,40,25,.25);--glow:rgba(166,93,63,.08);--vig:rgba(90,60,40,.28);--grain:.2;--coat:#3f5f7a;--dimbg:rgba(241,235,224,.92)}
+[data-theme=silver]{--bg:#0d131a;--bg2:#17222e;--card:#121a23;--line:rgba(232,238,245,.13);--ink:#e8eef5;--dim:#8d9fb2;--accent:#8fb3d9;--paper:#e4eaf0;--shadow:rgba(0,0,0,.6);--glow:rgba(143,179,217,.15);--vig:rgba(0,4,10,.85);--grain:.18;--coat:#b8473f;--dimbg:rgba(6,10,15,.86)}
+html,body{margin:0;height:100%;overflow:hidden;background:#060606;-webkit-tap-highlight-color:transparent}
+body{font:13px/1.5 var(--sans);color:#eee}
+
+/* ---------- 舞台 ---------- */
+#viewport{position:fixed;top:52px;left:0;right:0;bottom:0;display:grid;place-items:center;container:vp/size;background:#060606}
+body.cinema #viewport,body.player #viewport{top:0;right:0;bottom:0}
+body.cinema{cursor:none}
+#stage{position:relative;container:stage/size;overflow:hidden;background:radial-gradient(ellipse at 50% 35%,var(--bg2),var(--bg) 75%);color:var(--ink)}
+[data-aspect="9:16"] #stage{width:min(100cqw,calc(100cqh*9/16));aspect-ratio:9/16}
+[data-aspect="16:9"] #stage{width:min(100cqw,calc(100cqh*16/9));aspect-ratio:16/9}
+
+/* 年历画板（逻辑像素，整体由镜头缩放） */
+#board{position:absolute;left:0;top:0;transform-origin:0 0}
+.b-head{position:absolute;display:flex;align-items:flex-end;gap:22px}
+.b-head b{font:700 76px/1 var(--serif);color:var(--accent);letter-spacing:-.02em}
+.b-head span{font:13px/1.6 var(--mono);letter-spacing:.28em;color:var(--dim)}
+.b-head em{display:block;font:600 22px/1.4 var(--serif);letter-spacing:.04em;color:var(--ink);font-style:normal}
+#road{position:absolute;left:0;top:0;overflow:visible}
+#road path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#road .r0{stroke:var(--line);stroke-width:3;stroke-dasharray:2 12}
+#road .r1{stroke:var(--accent);stroke-width:3;opacity:.85}
+.month{position:absolute;box-sizing:border-box;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px var(--shadow);transition:box-shadow .5s,border-color .5s;cursor:pointer}
+.month.cur{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 10px 30px var(--shadow)}
+.m-h{display:flex;align-items:baseline;gap:8px;height:30px}
+.m-h b{font:700 26px/1 var(--serif);color:var(--accent)}
+.m-h span{font:11px var(--mono);letter-spacing:.2em;color:var(--dim)}
+.m-g{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font:12px/19px var(--mono);color:var(--ink)}
+.m-g .wk{color:var(--dim);font-size:10px}
+.m-g .wk:first-child,.m-g .we{color:var(--accent)}
+.d{border-radius:50%;margin:0 auto;width:19px;transition:background .25s,color .25s}
+.d.on{background:var(--accent);color:var(--bg)}
+.m-ph{position:absolute;right:10px;top:-14px;width:64px;height:48px;padding:3px 3px 9px;background:var(--paper);box-shadow:0 4px 10px var(--shadow);transform:rotate(5deg)}
+.m-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.m-ph i{position:absolute;right:-8px;top:-8px;min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:var(--bg);font:600 11px/18px var(--mono);text-align:center;font-style:normal}
+
+/* 小人 */
+#board{transform-style:preserve-3d}
+#board::before{content:'';position:absolute;inset:-1400px;background:radial-gradient(closest-side,var(--bg2),var(--bg));pointer-events:none}
+/* 小人：背影，始终正对镜头（billboard），脚踩在地面上 */
+#walker{position:absolute;left:0;top:0;width:52px;height:84px;pointer-events:none;transform-origin:26px 84px}
+#walker svg{display:block;overflow:visible}
+#wshadow{position:absolute;left:0;top:0;width:40px;height:14px;margin:-7px 0 0 -20px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.4),transparent);pointer-events:none}
+#walker line{stroke-linecap:round}
+.leg,.arm,.bodyg{transform-box:view-box}
+.l1{transform-origin:16px 42px}.l2{transform-origin:24px 42px}.a1{transform-origin:29px 27px}.a2{transform-origin:11px 27px}
+.walking .l1{animation:step .5s ease-in-out infinite alternate}
+.walking .l2{animation:step .5s ease-in-out infinite alternate-reverse}
+.walking .a1{animation:swing .5s ease-in-out infinite alternate}
+.walking .a2{animation:swing .5s ease-in-out infinite alternate-reverse}
+.walking .bodyg{animation:bob .25s ease-in-out infinite alternate}
+@keyframes step{from{transform:translateY(0) scaleY(1)}to{transform:translateY(-3.5px) scaleY(.82)}}
+@keyframes swing{from{transform:rotate(14deg)}to{transform:rotate(-14deg)}}
+@keyframes bob{to{transform:translateY(-1.6px)}}
+.waving .a1{animation:wave .45s ease-in-out infinite alternate}
+@keyframes wave{from{transform:rotate(-160deg)}to{transform:rotate(-120deg)}}
+#fog{position:absolute;inset:0;pointer-events:none;background:linear-gradient(var(--bg) 0%,var(--bg) 8%,transparent 42%);opacity:0}
+
+/* 照片放映层 */
+#show{position:absolute;inset:0;pointer-events:none;--rw:100cqw;--rh:58cqh}
+#show .dim{position:absolute;inset:0;background:var(--dimbg);opacity:0;transition:opacity .6s}
+#show.on .dim{opacity:1}
+#pile{position:absolute;left:0;top:4cqh;width:var(--rw);height:var(--rh)}
+.pf{position:absolute;left:50%;top:50%;margin:0;width:var(--w);aspect-ratio:var(--ar);padding:1.2cqmin 1.2cqmin 5cqmin;background:var(--paper);box-shadow:0 2.4cqmin 6cqmin var(--shadow);--w:min(calc(var(--rw)*.7),calc(var(--rh)*.78*var(--ar)));transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px)) rotate(var(--r,0deg));transition:transform .9s cubic-bezier(.2,.9,.25,1.04),opacity .6s,filter .6s}
+.pf.fly{opacity:0;transform:translate(-50%,-50%) translate(var(--fx),var(--fy)) rotate(0deg) scale(.12)}
+.pf.old{filter:brightness(.72)}
+.pf .win{width:100%;height:100%;overflow:hidden}
+.pf img{width:100%;height:100%;object-fit:cover;display:block;animation:kb 7s ease-out forwards}
+@keyframes kb{from{transform:scale(1.12)}to{transform:scale(1)}}
+.pf figcaption{position:absolute;left:1.6cqmin;right:1.6cqmin;bottom:1.4cqmin;font:1.8cqmin/1 var(--mono);color:#5a4e44;letter-spacing:.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stxt{position:absolute;left:9cqw;right:9cqw;top:66cqh;opacity:0;transform:translateY(2cqh);transition:opacity .7s,transform .7s}
+#show.on #stxt{opacity:1;transform:none}
+#show.textonly #stxt{top:38cqh}
+.stamp{font:500 2.2cqmin/1 var(--mono);letter-spacing:.22em;color:var(--accent);display:flex;flex-wrap:wrap;gap:1cqmin 2.4cqmin}
+.stamp .loc{color:var(--dim)}
+#stxt h2{font:600 5.4cqmin/1.28 var(--serif);margin:2.2cqmin 0 1.6cqmin;letter-spacing:.02em;text-wrap:balance}
+#stxt p{font:2.8cqmin/1.8 var(--sans);color:var(--dim);margin:0;text-wrap:pretty}
+@container stage (orientation:landscape){
+  #show{--rw:58cqw;--rh:100cqh}
+  #pile{left:2cqw;top:0}
+  #stxt{left:62cqw;right:6cqw;top:50%;transform:translateY(calc(-50% + 2cqh))}
+  #show.on #stxt{transform:translateY(-50%)}
+  #show.textonly #stxt{left:22cqw;right:22cqw;top:50%}
+}
+
+/* 片头 / 片尾 */
+.card-ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 9cqw;background:var(--dimbg);opacity:0;transition:opacity .9s;pointer-events:none}
+.card-ov.on{opacity:1}
+.kicker{font:2cqmin var(--mono);letter-spacing:.32em;color:var(--dim)}
+.year{font:700 30cqmin/.9 var(--serif);color:var(--accent);letter-spacing:-.02em;margin:2cqmin 0}
+.card-ov h1{font:600 6.2cqmin/1.3 var(--serif);margin:2cqmin 0;text-wrap:balance}
+.card-ov .sub{font:2.3cqmin var(--mono);letter-spacing:.18em;color:var(--accent)}
+.card-ov .op{font:italic 3cqmin/1.7 var(--serif);color:var(--dim);margin:4cqmin 0 0}
+#ending .body{font:3.2cqmin/1.9 var(--serif);margin:3cqmin 0 0}
+#ending .wish{font:600 4.6cqmin/1.5 var(--serif);color:var(--accent);margin:4cqmin 0}
+#ending .sign{font:2.4cqmin/1.8 var(--mono);letter-spacing:.16em;color:var(--dim)}
+
+/* 叠加层 */
+#vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 120% 70% at 50% 0%,var(--glow),transparent 60%),radial-gradient(ellipse at center,transparent 52%,var(--vig) 140%)}
+#grain{position:absolute;inset:-60%;pointer-events:none;opacity:var(--grain);mix-blend-mode:overlay;animation:grain .7s steps(6) infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-4%)}60%{transform:translate(-2%,4%)}80%{transform:translate(4%,1%)}}
+#frame{position:absolute;inset:3cqmin;pointer-events:none;font:1.55cqmin/1 var(--mono);letter-spacing:.18em;color:var(--ink);opacity:.55;display:none}
+body.framed #frame{display:block}
+#frame i{position:absolute;width:4cqmin;height:4cqmin;border:1px solid currentColor}
+#frame .c1{left:0;top:0;border-right:0;border-bottom:0}#frame .c2{right:0;top:0;border-left:0;border-bottom:0}
+#frame .c3{left:0;bottom:0;border-right:0;border-top:0}#frame .c4{right:0;bottom:0;border-left:0;border-top:0}
+#frame span{position:absolute}
+.ftl{left:5.5cqmin;top:.4cqmin}.ftr{right:5.5cqmin;top:.4cqmin}.fbl{left:5.5cqmin;bottom:.4cqmin}.fbr{right:5.5cqmin;bottom:.4cqmin}
+.ftl b{color:var(--accent);animation:blink 1.6s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+#leader{position:absolute;inset:0;display:none;place-items:center;background:#1b1917;color:#e9e2d6;z-index:5}
+#leader.on{display:grid}
+#leader::before,#leader::after{content:'';position:absolute;background:rgba(233,226,214,.35)}
+#leader::before{left:0;right:0;top:50%;height:1px}#leader::after{top:0;bottom:0;left:50%;width:1px}
+#leader .ring{position:absolute;width:58cqmin;aspect-ratio:1;border-radius:50%;border:2px solid rgba(233,226,214,.75);box-shadow:inset 0 0 0 5cqmin rgba(233,226,214,.05),0 0 0 3cqmin rgba(233,226,214,.07)}
+#leader .arm2{position:absolute;left:50%;top:50%;width:2px;height:29cqmin;margin-left:-1px;background:#e9e2d6;transform-origin:50% 0;animation:arm 1s linear infinite}
+@keyframes arm{from{transform:rotate(180deg)}to{transform:rotate(540deg)}}
+#leader b{position:relative;font:700 30cqmin/1 var(--serif)}
+#end-hint{position:absolute;bottom:6cqmin;left:0;right:0;text-align:center;font:1.8cqmin var(--mono);letter-spacing:.24em;color:var(--dim);opacity:0;transition:opacity 1.2s;pointer-events:none}
+#end-hint.on{opacity:.8}
+
+/* ---------- 编辑 UI ---------- */
+#topbar{position:fixed;top:0;left:0;right:0;height:52px;display:flex;align-items:center;gap:8px;padding:0 12px;box-sizing:border-box;background:rgba(14,13,12,.9);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.07);z-index:10;overflow-x:auto}
+.brand{font:600 14px var(--serif);color:#f5efe6;white-space:nowrap;margin-right:4px}
+.grow{flex:1}
+button,select,.btn{font:inherit;color:#eee;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:8px;padding:6px 10px;cursor:pointer;white-space:nowrap;display:inline-block}
+select option{color:#111}
+button:hover,.btn:hover{background:rgba(255,255,255,.14)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #d99b52;outline-offset:1px}
+.primary{background:#d99b52;color:#1a1208;border-color:transparent;font-weight:600}
+.primary:hover{background:#e7ad66}
+.seg{display:flex;border:1px solid rgba(255,255,255,.13);border-radius:8px;overflow:hidden;flex:none}
+.seg button{border:0;border-radius:0}
+.seg button.on{background:#f5efe6;color:#111}
+body.cinema #topbar,body.cinema #drawer,body.player #topbar,body.player #drawer{display:none}
+#drawer{position:fixed;top:52px;right:0;bottom:0;width:400px;background:#141210;color:#e9e4dc;border-left:1px solid rgba(255,255,255,.08);transform:translate3d(100%,0,0);transition:transform .32s cubic-bezier(.2,.8,.2,1);z-index:9;display:flex;flex-direction:column}
+body.drawer-open #drawer{transform:none}
+@media (min-width:900px){body.drawer-open:not(.cinema) #viewport{right:400px}}
+@media (max-width:899px){#drawer{top:auto;left:0;width:auto;height:56dvh;border-left:0;border-top:1px solid rgba(255,255,255,.1);border-radius:14px 14px 0 0;transform:translate3d(0,100%,0)}body.drawer-open:not(.cinema) #viewport{bottom:56dvh}}
+.tabs{display:flex;gap:2px;padding:8px;border-bottom:1px solid rgba(255,255,255,.07);overflow-x:auto;flex:none}
+.tabs button{background:none;border:0;color:#a59c90}
+.tabs button.on{color:#fff;background:rgba(255,255,255,.09)}
+.tab{display:none;overflow-y:auto;padding:6px 16px 40px;flex:1}
+.tab.on{display:block}
+h3{font:600 13px var(--sans);color:#d99b52;margin:18px 0 2px;letter-spacing:.06em}
+label{display:block;font-size:12px;color:#a59c90;margin:10px 0 0}
+input:not([type=checkbox]):not([type=file]),textarea,.tab select{display:block;width:100%;box-sizing:border-box;margin-top:4px;background:#1f1c19;border:1px solid #34302b;border-radius:7px;color:#f2ede6;padding:7px 9px;font:13px/1.5 var(--sans)}
+textarea{resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;align-items:center;gap:8px;color:#e9e4dc;font-size:13px}
+.card{border:1px solid #2e2a25;border-radius:10px;padding:10px 12px 12px;margin:12px 0;background:#181613}
+.card-h{display:flex;align-items:center;gap:6px}
+.card-h b{flex:1;font:600 15px var(--serif);color:#f5efe6}
+.card-h b small{font:11px var(--mono);color:#8a8176;letter-spacing:.15em;margin-left:6px}
+.card-h button{padding:3px 9px;font-size:12px}
+.thumbs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.th{width:96px;position:relative}
+.th img{width:96px;height:72px;object-fit:cover;border-radius:6px;display:block}
+.th input{font-size:11px!important;padding:3px 5px!important}
+.th .ops{position:absolute;top:3px;right:3px;display:flex;gap:2px}
+.th .ops button{padding:0 5px;font-size:12px;background:rgba(0,0,0,.65)}
+.add{width:96px;height:72px;margin:0;border:1px dashed #4a443d;border-radius:6px;display:grid;place-items:center;cursor:pointer;color:#a59c90}
+.batch{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.hint{color:#7d756b;font-size:12px;margin:6px 0 0}
+.danger{color:#f0a08a}
+.wbox{margin-top:14px;padding:16px 0 10px;border-radius:12px;background:radial-gradient(circle at 50% 70%,#3a332c,#1b1815);text-align:center}
+#w-preview{display:inline-block;transform:scale(2);transform-origin:50% 100%;margin-top:84px}
+.colors{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px}
+.colors input{height:34px!important;padding:2px 3px!important;cursor:pointer}
+.preset{display:flex;align-items:center;gap:6px}
+.preset.on{border-color:#d99b52}
+.preset i{width:12px;height:12px;border-radius:50%;display:inline-block}
+#gate{position:fixed;inset:0;display:none;z-index:20;place-items:end center;padding-bottom:9vh;background:linear-gradient(transparent 55%,rgba(0,0,0,.6))}
+body.player:not(.cinema) #gate{display:grid}
+#gate .gin{display:flex;flex-direction:column;align-items:center;gap:14px}
+#gate .primary{font-size:17px;padding:12px 28px;border-radius:999px}
+</style>
+</head>
+<body data-theme="cream" data-aspect="16:9">
+
+<header id="topbar">
+  <div class="brand">走过的一年</div>
+  <div class="seg"><button data-asp="9:16">9:16</button><button data-asp="16:9">16:9</button></div>
+  <select data-bind="settings.theme" aria-label="主题"><option value="cream">复古奶油</option><option value="darkroom">暗房暖金</option><option value="silver">冬日银盐</option></select>
+  <select data-bind="settings.speed" aria-label="节奏"><option value="slow">慢速抒情</option><option value="medium">标准</option><option value="fast">轻快</option></select>
+  <span class="grow"></span>
+  <button id="btn-export">导出成品 HTML</button>
+  <button id="btn-drawer">编辑</button>
+  <button id="btn-play" class="primary">▶ 开始纯净放映</button>
+</header>
+
+<main id="viewport">
+  <div id="stage">
+    <div id="board"></div>
+    <div id="fog"></div>
+    <div id="show"><div class="dim"></div><div id="pile"></div><div id="stxt"></div></div>
+    <div id="title" class="card-ov"></div>
+    <div id="ending" class="card-ov"></div>
+    <div id="vignette"></div>
+    <div id="grain"></div>
+    <div id="frame"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i>
+      <span class="ftl"><b>●</b> A YEAR ON FOOT · <em id="f-year"></em></span><span class="ftr" id="f-tc">00:00:00:00</span>
+      <span class="fbl" id="f-month">JAN</span><span class="fbr" id="f-stock">35MM</span></div>
+    <div id="leader"><div class="ring"></div><div class="arm2"></div><b id="leader-n">3</b></div>
+    <div id="end-hint">— FIN —　双击 / ESC 退出放映</div>
+  </div>
+</main>
+
+<aside id="drawer">
+  <nav class="tabs">
+    <button data-tab="t2" class="on">① 十二个月</button><button data-tab="t5">② 小人</button><button data-tab="t1">③ 片头·片尾</button><button data-tab="t4">④ 配乐·节奏</button>
+  </nav>
+  <section id="t5" class="tab">
+    <div class="wbox"><div id="w-preview" class="walking"></div><p class="hint">放映时从背后看到的样子</p></div>
+    <h3>快速换装</h3>
+    <div class="batch" id="presets"></div>
+    <div class="row2">
+      <label>发型<select data-bind="walker.hairStyle"><option value="short">短发</option><option value="long">长发</option><option value="ponytail">马尾</option><option value="bun">丸子头</option></select></label>
+      <label>配饰<select data-bind="walker.acc"><option value="bag">双肩包</option><option value="hat">毛线帽</option><option value="both">帽子 + 背包</option><option value="none">什么都不带</option></select></label>
+    </div>
+    <h3>颜色</h3>
+    <div class="colors">
+      <label>头发<input type="color" data-bind="walker.hair"></label>
+      <label>肤色<input type="color" data-bind="walker.skin"></label>
+      <label>外套<input type="color" data-bind="walker.coat"></label>
+      <label>围巾 / 帽子<input type="color" data-bind="walker.scarf"></label>
+      <label>裤子<input type="color" data-bind="walker.pants"></label>
+    </div>
+  </section>
+  <section id="t2" class="tab on">
+    <div class="batch">
+      <label class="btn" style="margin:0;color:#eee">批量导入照片<input type="file" id="batch-in" accept="image/*" multiple hidden></label>
+    </div>
+    <p class="hint" id="batch-status">按照片的文件日期自动放进对应月份，放错了用 ‹ › 挪到前/后一个月。照片只在本地压缩，不上传。</p>
+    <div id="m-list"></div>
+  </section>
+  <section id="t1" class="tab">
+    <h3>片头</h3>
+    <div class="row2"><label>年份<input data-bind="prologue.year"></label><label>副标题 / 署名<input data-bind="prologue.subtitle"></label></div>
+    <label>主标题<input data-bind="prologue.title"></label>
+    <label>开篇短句<textarea rows="2" data-bind="prologue.opener"></textarea></label>
+    <h3>片尾</h3>
+    <label>致谢正文<textarea rows="3" data-bind="epilogue.body"></textarea></label>
+    <label>明年寄语<input data-bind="epilogue.wish"></label>
+    <div class="row2"><label>落款<input data-bind="epilogue.sign"></label><label>日期<input data-bind="epilogue.date"></label></div>
+  </section>
+  <section id="t4" class="tab">
+    <h3>配乐</h3>
+    <label>配乐来源<select data-bind="settings.bgmMode"><option value="synth">内置胶片氛围乐（离线合成）</option><option value="custom">本地音乐文件</option><option value="mute">静音（后期再配乐）</option></select></label>
+    <div class="batch"><label class="btn" style="margin:0;color:#eee">选择音乐文件<input type="file" id="bgm-in" accept="audio/*,.mp3,.m4a,.wav,.ogg" hidden></label><span class="hint" id="bgm-name" style="margin:0"></span></div>
+    <h3>节奏</h3>
+    <label>速度<select data-bind="settings.speed"><option value="slow">慢速抒情（每张照片 3.2s）</option><option value="medium">标准（每张 2.4s）</option><option value="fast">轻快（每张 1.6s）</option></select></label>
+    <label class="chk"><input type="checkbox" data-bind="settings.countdown"> 3-2-1 胶片倒计时（留出按录屏的时间）</label>
+    <label class="chk"><input type="checkbox" data-bind="settings.filmFrame"> 胶片边框与时间码</label>
+    <h3>草稿</h3>
+    <p class="hint">所有图文自动保存在本浏览器（IndexedDB）。</p>
+    <div class="batch"><button id="reset-sample">恢复默认示例</button><button id="reset-blank" class="danger">清空重来</button></div>
+  </section>
+</aside>
+
+<div id="gate"><div class="gin">
+  <button id="gate-play" class="primary">▶ 点击开始放映</button>
+  <div class="seg"><button data-asp="9:16">9:16</button><button data-asp="16:9">16:9</button></div>
+</div></div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const PRESET = window.__PRESET__ || null;
+// 导出用的干净模板：此刻 DOM 还未被脚本改动
+const PRISTINE = (() => { const c = document.documentElement.cloneNode(true); c.querySelector('#preset')?.remove(); return '<!DOCTYPE html>\n' + c.outerHTML; })();
+const MN = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+const ME = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const SPEEDS = { slow: { walk: 2.0, photo: 3.2 }, medium: { walk: 1.4, photo: 2.4 }, fast: { walk: .9, photo: 1.6 } }; // walk = 走过一张月历的秒数
+const MAX_PHOTOS = 9;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const br = s => esc(s).replace(/\n/g, '<br>');
+const pad2 = n => String(n).padStart(2, '0');
+const debounce = (fn, ms) => { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
+const rnd = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const clampAr = a => Math.min(1.8, Math.max(.6, +a || 1.333));
+
+/* ---------------- IndexedDB ---------------- */
+const idb = (() => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => { const r = indexedDB.open('annual-cal', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q.result); t.onerror = () => rej(t.error); }));
+  return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)) };
+})();
+
+/* ---------------- 本地占位胶片画作 ---------------- */
+function art(kind, w, h, seed) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), R = rnd(seed);
+  const lin = (y0, y1, stops) => { const gr = g.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, col]) => gr.addColorStop(o, col)); return gr; };
+  const glow = (x, y, r, rgb, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+  const ridge = (base, amp, col, f) => { const ph = R() * 9; g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * base - amp * h * (Math.sin(x / w * f + ph) * .6 + Math.sin(x / w * f * 2.7 + ph * 2) * .3 + .5)); g.lineTo(w, h); g.fill(); };
+  if (kind === 'sunset') {
+    g.fillStyle = lin(0, h * .62, [[0, '#24183a'], [.5, '#a8466f'], [.85, '#f0915a'], [1, '#ffc98a']]); g.fillRect(0, 0, w, h * .62);
+    glow(w * .55, h * .6, w * .4, '255,170,100', .5); glow(w * .55, h * .6, w * .07, '255,238,205', 1);
+    g.fillStyle = lin(h * .62, h, [[0, '#7a3b4f'], [1, '#140d18']]); g.fillRect(0, h * .62, w, h * .38);
+    for (let i = 0; i < 180; i++) { const s = Math.pow(R(), 1.5), y = h * .62 + s * h * .38, x = w * .55 + (R() - .5) * w * (.06 + s * .5); g.fillStyle = `rgba(255,${190 + R() * 50 | 0},140,${(.6 * (1 - s)).toFixed(2)})`; g.fillRect(x, y, 8 + R() * 50, 1.5 + R() * 2); }
+    g.fillStyle = '#120b14'; g.beginPath(); g.moveTo(0, h * .64); g.lineTo(0, h * .38); g.lineTo(w * .1, h * .44); g.lineTo(w * .2, h * .52); g.lineTo(w * .3, h * .6); g.lineTo(w * .36, h * .64); g.fill();
+  } else if (kind === 'window') {
+    g.fillStyle = lin(0, h, [[0, '#1c2440'], [.55, '#4a3a5a'], [1, '#c07a52']]); g.fillRect(0, 0, w, h);
+    const cols = ['255,190,110', '255,120,90', '255,230,180', '140,180,255'];
+    for (let i = 0; i < 45; i++) glow(R() * w, h * .3 + R() * h * .65, 20 + R() * 70, cols[i % 4], .3 + R() * .4);
+    g.strokeStyle = 'rgba(220,230,255,.16)'; g.lineWidth = 1.5;
+    for (let i = 0; i < 180; i++) { const x = R() * w, y = R() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5, y + 18 + R() * 30); g.stroke(); }
+    g.fillStyle = '#0a0807'; g.beginPath(); g.rect(0, 0, w, h);
+    const x = w * .08, y = h * .06, ww = w * .84, hh = h * .86, r = w * .12;
+    g.moveTo(x + r, y); g.arcTo(x + ww, y, x + ww, y + hh, r); g.arcTo(x + ww, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + ww, y, r); g.closePath(); g.fill('evenodd');
+  } else if (kind === 'field') {
+    g.fillStyle = lin(0, h * .7, [[0, '#8fa6c2'], [.7, '#f2c99a'], [1, '#f7dcb4']]); g.fillRect(0, 0, w, h);
+    glow(w * .7, h * .44, w * .35, '255,220,170', .65); glow(w * .7, h * .44, w * .04, '255,245,225', .95);
+    ridge(.56, .16, '#b9a2a0', 5); ridge(.66, .14, '#8c7380', 7); ridge(.78, .12, '#5d4a5c', 4); ridge(.92, .1, '#2e2230', 9);
+  } else if (kind === 'street') {
+    g.fillStyle = lin(0, h, [[0, '#070a18'], [.6, '#1b1630'], [1, '#2a1d28']]); g.fillRect(0, 0, w, h);
+    const vx = w * .5, vy = h * .45;
+    g.fillStyle = '#100d18'; g.beginPath(); g.moveTo(w * .05, h); g.lineTo(w * .95, h); g.lineTo(vx, vy); g.fill();
+    for (let k = 9; k >= 0; k--) {
+      const t = Math.pow(.74, k);
+      for (const s of [-1, 1]) {
+        const x = vx + s * w * .46 * t, y = vy - h * .32 * t, base = vy + h * .55 * t;
+        g.strokeStyle = 'rgba(20,18,30,.9)'; g.lineWidth = Math.max(1, 8 * t); g.beginPath(); g.moveTo(x, y); g.lineTo(x, base); g.stroke();
+        glow(x, y, 220 * t + 8, '255,180,90', .7); glow(x, y, 26 * t + 2, '255,240,210', 1);
+        g.fillStyle = `rgba(255,170,90,${(.22 * t + .05).toFixed(2)})`; g.fillRect(x - 14 * t, base, 28 * t + 1, h - base);
+      }
+    }
+  } else if (kind === 'city') {
+    g.fillStyle = lin(0, h, [[0, '#1e2546'], [.6, '#6a4a6e'], [1, '#e89466']]); g.fillRect(0, 0, w, h);
+    glow(w * .3, h * .85, w * .45, '255,160,100', .55);
+    for (let x = -10; x < w;) {
+      const bw = 50 + R() * 120, bh = h * (.18 + R() * .5);
+      g.fillStyle = '#11121b'; g.fillRect(x, h - bh, bw, bh);
+      for (let yy = h - bh + 12; yy < h - 8; yy += 16) for (let xx = x + 8; xx < x + bw - 8; xx += 14) if (R() < .32) { g.fillStyle = `rgba(255,${180 + R() * 50 | 0},110,${(.4 + R() * .5).toFixed(2)})`; g.fillRect(xx, yy, 7, 9); }
+      x += bw + R() * 8;
+    }
+  } else if (kind === 'snow') {
+    g.fillStyle = lin(0, h, [[0, '#5d7189'], [.6, '#b9c7d6'], [1, '#e8eef4']]); g.fillRect(0, 0, w, h);
+    g.fillStyle = '#eef2f6'; g.beginPath(); g.moveTo(0, h * .74); g.quadraticCurveTo(w * .5, h * .68, w, h * .76); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+    for (let i = 0; i < 11; i++) {
+      const far = i < 5, x = R() * w, base = far ? h * .71 : h * (.76 + R() * .1), th = (far ? .14 : .26 + R() * .1) * h, tw = th * .42;
+      g.fillStyle = far ? '#7f8fa2' : '#26323f';
+      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(x, base - th + k * th * .22); g.lineTo(x - tw * (.6 + k * .2), base - th * (.45 - k * .2)); g.lineTo(x + tw * (.6 + k * .2), base - th * (.45 - k * .2)); g.fill(); }
+    }
+    for (let i = 0; i < 380; i++) { g.fillStyle = `rgba(255,255,255,${(.4 + R() * .6).toFixed(2)})`; g.beginPath(); g.arc(R() * w, R() * h, .8 + R() * 2.6, 0, 7); g.fill(); }
+  } else if (kind === 'blossom') {
+    g.fillStyle = lin(0, h, [[0, '#a9c4dc'], [.7, '#f3dde0'], [1, '#f7ece6']]); g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3b2a2a'; g.lineWidth = 14; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(-20, h * .2); g.quadraticCurveTo(w * .4, h * .35, w * .75, h * .15); g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.moveTo(w * .3, h * .3); g.quadraticCurveTo(w * .4, h * .55, w * .55, h * .6); g.stroke();
+    for (let i = 0; i < 260; i++) { const t = R(); glow(t < .7 ? R() * w * .85 : R() * w, t < .7 ? h * (.1 + R() * .5) : R() * h, 6 + R() * 16, R() < .5 ? '255,200,215' : '255,232,238', .55 + R() * .4); }
+  }
+  // 胶片后期：漏光 + 暗角 + 颗粒
+  g.globalCompositeOperation = 'screen'; glow(R() < .5 ? 0 : w, h * R(), w * .55, '255,120,60', .2); g.globalCompositeOperation = 'source-over';
+  const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .3, w / 2, h / 2, Math.max(w, h) * .75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
+  const id = g.getImageData(0, 0, w, h), d = id.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 22; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(id, 0, 0);
+  return { src: c.toDataURL('image/jpeg', .86), ar: +(w / h).toFixed(3), caption: '' };
+}
+
+/* ---------------- 状态 ---------------- */
+const emptyMonth = () => ({ title: '', location: '', body: '', photos: [] });
+function blankState() {
+  return {
+    v: 2,
+    prologue: { year: '2026', title: '把平凡的日子，走成一年', subtitle: '年度记忆放映 · 某某 出品', opener: '从一月出发，\n一天一天，走到了十二月。' },
+    months: Array.from({ length: 12 }, emptyMonth),
+    epilogue: { body: '谢谢这一年里陪我走过的每一个人，\n和路上的每一束光。', wish: '明年，继续往前走。', sign: '— 你的名字', date: '2026.12.31' },
+    settings: { aspect: '16:9', theme: 'cream', speed: 'medium', countdown: true, filmFrame: true, bgmMode: 'synth', bgmName: '' },
+    walker: { hairStyle: 'short', acc: 'bag', hair: '#2b2220', skin: '#e8c4a6', coat: '#c8603a', scarf: '#d99b52', pants: '#2b2730' }
+  };
+}
+function sampleState() {
+  const s = blankState(), cap = (p, c) => (p.caption = c, p), set = (m, o) => Object.assign(s.months[m], o);
+  set(1, { title: '新年第一场花开', location: '公园', body: '二月底，楼下的梅花和樱花一起开了，春天来得比想象中早。', photos: [cap(art('blossom', 1200, 900, 5), '早春')] });
+  set(2, { title: '第一次认真看完一场日落', location: '东海岸', body: '那天什么都没做，只是坐在礁石上等太阳落下去。原来慢下来，时间也会变得很长、很温柔。', photos: [cap(art('sunset', 1200, 900, 11), '18:42 · 海边')] });
+  set(5, { title: '车窗外的风一直在后退', location: '在路上', body: '一个人的长途旅行，耳机里循环同一首歌。窗外的山一座接一座。', photos: [cap(art('window', 900, 1200, 23), '车窗'), cap(art('field', 1200, 900, 37), '山野')] });
+  set(8, { title: '城市的黄昏', location: '天台', body: '下班后爬上天台，看灯一盏一盏亮起来。', photos: [cap(art('city', 1200, 900, 53), '天台')] });
+  set(11, { title: '晚归路上的路灯，和第一场雪', location: '城市夜色', body: '路灯一盏一盏亮着，像在说：辛苦了，回家吧。后来第一场雪落下，城市忽然安静了。', photos: [cap(art('street', 900, 1200, 41), '晚归'), cap(art('snow', 900, 1200, 67), '初雪')] });
+  return s;
+}
+function normalize(s) {
+  const b = blankState();
+  s = { ...b, ...s, prologue: { ...b.prologue, ...(s.prologue || {}) }, epilogue: { ...b.epilogue, ...(s.epilogue || {}) }, settings: { ...b.settings, ...(s.settings || {}) }, walker: { ...b.walker, ...(s.walker || {}) } };
+  s.months = Array.from({ length: 12 }, (_, i) => ({ ...emptyMonth(), ...((s.months || [])[i] || {}) }));
+  return s;
+}
+
+let S, bgmBlob = null, bgmURL = null;
+const isPlayer = !!PRESET;
+const save = debounce(() => { if (!isPlayer) idb.set('state', S).catch(() => {}); }, 400);
+const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+const setPath = (o, p, v) => { const ks = p.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
+const hasContent = m => S.months[m].photos.length || S.months[m].title || S.months[m].body;
+
+/* ---------------- 年历画板 ---------------- */
+const LAYOUT = {
+  '16:9': { W: 1600, H: 900, C: 4, R: 3, x0: 96, y0: 140, cw: 322, ch: 178, gx: 42, road: 58, hx: 96, hy: 40 },
+  '9:16': { W: 900, H: 1600, C: 3, R: 4, x0: 51, y0: 260, cw: 246, ch: 220, gx: 30, road: 90, hx: 51, hy: 90 }
+};
+const board = $('#board'), stage = $('#stage');
+let L, path = [], pathLen = 0, stopS = [], cardBox = [], monthDays = [], walkerEl, roadLit;
+const W = { s: 0, target: 0, dir: 1, walking: false, resolve: null };
+// 镜头：x,y 注视点（画板坐标）；a 偏航；p 俯仰（0=正俯视）；z 缩放；oy 注视点在屏幕上的下移量
+const cam = { x: 0, y: 0, a: 0, p: 0, z: 1, oy: 0, mode: 'overview', m: 0 };
+let sw = 1, sh = 1, fit = 1;
+
+function buildBoard() {
+  L = LAYOUT[S.settings.aspect];
+  const { W: BW, H: BH, C, R, x0, y0, cw, ch, gx, road } = L, y = +S.prologue.year || new Date().getFullYear();
+  const rowW = C * cw + (C - 1) * gx, left = x0 - 34, right = x0 + rowW + 34;
+  const rowY = r => y0 + r * (ch + road) + ch + road / 2;
+  // 蛇形小路：奇数行反向
+  const pts = [];
+  for (let r = 0; r < R; r++) { const a = r % 2 ? right : left, b = r % 2 ? left : right; pts.push([a, rowY(r)], [b, rowY(r)]); }
+  path = []; pathLen = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay); path.push({ ax, ay, bx, by, s0: pathLen, len }); pathLen += len; }
+  stopS = []; cardBox = [];
+  let html = `<div class="b-head" style="left:${L.hx}px;top:${L.hy}px"><b>${esc(S.prologue.year)}</b><div><span>A YEAR ON FOOT · 年历</span><em>${esc(S.prologue.title)}</em></div></div>`;
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+  html += `<svg id="road" width="${BW}" height="${BH}"><path class="r0" d="${d}"/><path class="r1" d="${d}" stroke-dasharray="${pathLen} ${pathLen}" stroke-dashoffset="${pathLen}"/></svg>`;
+  for (let m = 0; m < 12; m++) {
+    const r = Math.floor(m / C), k = m % C, col = r % 2 ? C - 1 - k : k;
+    const bx = x0 + col * (cw + gx), by = y0 + r * (ch + road);
+    cardBox[m] = { x: bx, y: by, w: cw, h: ch };
+    // 停靠点 = 卡片正下方路上的弧长位置
+    const rowStart = path[r * 2].s0, startX = path[r * 2].ax;
+    stopS[m] = rowStart + Math.abs(bx + cw / 2 - startX);
+    const first = new Date(y, m, 1).getDay(), dim = new Date(y, m + 1, 0).getDate(), mo = S.months[m];
+    let g = '日一二三四五六'.split('').map(w => `<span class="wk">${w}</span>`).join('') + '<span></span>'.repeat(first);
+    for (let i = 1; i <= dim; i++) { const wd = (first + i - 1) % 7; g += `<span class="d${wd === 0 || wd === 6 ? ' we' : ''}">${i}</span>`; }
+    html += `<div class="month" data-m="${m}" style="left:${bx}px;top:${by}px;width:${cw}px;height:${ch}px">
+      <div class="m-h"><b>${pad2(m + 1)}</b><span>${ME[m]} · ${MN[m]}</span></div><div class="m-g">${g}</div>
+      ${mo.photos.length ? `<div class="m-ph"><img src="${mo.photos[0].src}" alt="">${mo.photos.length > 1 ? `<i>${mo.photos.length}</i>` : ''}</div>` : ''}</div>`;
+  }
+  html += `<div id="wshadow"></div><div id="walker">${walkerSVG(S.walker)}</div>`;
+  board.innerHTML = html;
+  board.style.width = BW + 'px'; board.style.height = BH + 'px';
+  walkerEl = $('#walker'); roadLit = $('#road .r1');
+  monthDays = $$('.month', board).map(el => ({ el, days: $$('.d', el), lit: -1 }));
+  $('#f-year').textContent = S.prologue.year;
+  resize(); placeWalker(true);
+}
+const scheduleBoard = debounce(buildBoard, 200);
+
+// 背影小人：发型 / 配饰 / 颜色都来自 S.walker
+function walkerSVG(w) {
+  const c = v => esc(v), hair = c(w.hair), skin = c(w.skin), coat = c(w.coat), scarf = c(w.scarf), pants = c(w.pants);
+  const ears = w.hairStyle === 'long' ? '' : `<circle cx="11.3" cy="13.5" r="2" fill="${skin}"/><circle cx="28.7" cy="13.5" r="2" fill="${skin}"/>`;
+  const bag = w.acc === 'bag' || w.acc === 'both' ? `<rect x="13" y="25" width="14" height="16" rx="3.5" fill="#6b5a48"/><rect x="15" y="31" width="10" height="6" rx="2" fill="#7d6a55"/>
+    <line x1="14.5" y1="24" x2="14.5" y2="38" stroke="#4a3d31" stroke-width="1.4"/><line x1="25.5" y1="24" x2="25.5" y2="38" stroke="#4a3d31" stroke-width="1.4"/>` : '';
+  const longHair = w.hairStyle === 'long' ? `<rect x="11.5" y="11" width="17" height="21" rx="7" fill="${hair}"/>` : '';
+  const tail = w.hairStyle === 'ponytail' ? `<path d="M20 15 q-4 7 -1 15 q2 2 3 0 q2 -8 -2 -15z" fill="${hair}"/>` : '';
+  const bun = w.hairStyle === 'bun' ? `<circle cx="20" cy="3.5" r="4.2" fill="${hair}"/>` : '';
+  const hat = w.acc === 'hat' || w.acc === 'both' ? `<path d="M10.5 12 a9.5 9.5 0 0 1 19 0 z" fill="${scarf}"/><rect x="10" y="10.5" width="20" height="3.6" rx="1.8" fill="${scarf}" opacity=".85"/><circle cx="20" cy="2" r="2.6" fill="#f4efe6"/>` : '';
+  return `<svg viewBox="0 0 40 64" width="52" height="84"><g class="bodyg">
+    <g class="leg l1"><line x1="16" y1="42" x2="16" y2="58" stroke="${pants}" stroke-width="5.5"/></g>
+    <g class="leg l2"><line x1="24" y1="42" x2="24" y2="58" stroke="${pants}" stroke-width="5.5"/></g>
+    <g class="arm a2"><line x1="11" y1="27" x2="10" y2="40" stroke="${coat}" stroke-width="4.5"/></g>
+    <g class="arm a1"><line x1="29" y1="27" x2="30" y2="40" stroke="${coat}" stroke-width="4.5"/></g>
+    <rect x="11" y="22" width="18" height="22" rx="7" fill="${coat}"/>
+    ${bag}
+    <rect x="12" y="20" width="16" height="5" rx="2.4" fill="${scarf}"/><rect x="21" y="22" width="4" height="8" rx="1.5" fill="${scarf}"/>
+    ${longHair}${ears}${bun}
+    <circle cx="20" cy="12.5" r="9" fill="${hair}"/>${tail}${hat}
+  </g></svg>`;
+}
+function updateWalker() {
+  if (walkerEl) walkerEl.innerHTML = walkerSVG(S.walker);
+  const pv = $('#w-preview'); if (pv) pv.innerHTML = walkerSVG(S.walker);
+}
+
+function posAt(s) {
+  s = Math.max(0, Math.min(pathLen, s));
+  for (const p of path) if (s <= p.s0 + p.len || p === path[path.length - 1]) { const u = p.len ? (s - p.s0) / p.len : 0; return { x: p.ax + (p.bx - p.ax) * u, y: p.ay + (p.by - p.ay) * u, h: Math.atan2(p.by - p.ay, p.bx - p.ax) * 180 / Math.PI }; }
+}
+function placeWalker(force) {
+  const p = posAt(W.s);
+  W.pos = p;
+  $('#wshadow').style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+  walkerEl.classList.toggle('walking', W.walking);
+  roadLit.setAttribute('stroke-dashoffset', (pathLen - W.s).toFixed(1));
+  // 走过的日子被点亮
+  for (let m = 0; m < 12; m++) {
+    const md = monthDays[m], u = Math.max(0, Math.min(1, (W.s - (stopS[m] - L.cw / 2)) / L.cw)), n = Math.round(u * md.days.length);
+    if (n !== md.lit || force) { md.days.forEach((d, i) => d.classList.toggle('on', i < n)); md.lit = n; }
+  }
+  const cur = Math.max(0, stopS.findLastIndex(x => x - L.cw / 2 <= W.s));
+  $('#f-month').textContent = `${ME[cur]} · ${pad2(cur + 1)} / 12`;
+}
+function resize() {
+  sw = stage.clientWidth; sh = stage.clientHeight;
+  if (L) fit = Math.min(sw / L.W, sh / L.H);
+}
+new ResizeObserver(resize).observe(stage);
+
+/* ---------------- 镜头 + 主循环 ---------------- */
+// overview = 正俯视全年；follow = 小人背后跟拍（偏航随路线转向）；month = 转身看向这个月的日历
+const TUNE = { followPitch: 73, followZoom: 3.2, followOy: .3, monthPitch: 55, monthZoom: 1.75, monthOy: -.02 };
+function camTarget() {
+  if (cam.mode === 'overview') return { x: L.W / 2, y: L.H / 2, a: 0, p: 0, z: fit, oy: 0 };
+  if (cam.mode === 'month') { const b = cardBox[cam.m]; return { x: b.x + b.w / 2, y: b.y + b.h / 2 + 30, a: 0, p: TUNE.monthPitch, z: fit * TUNE.monthZoom, oy: sh * TUNE.monthOy }; }
+  const p = W.pos; // 行进方向 h → 让它朝向屏幕上方
+  return { x: p.x, y: p.y, a: -90 - p.h, p: TUNE.followPitch, z: fit * TUNE.followZoom, oy: sh * TUNE.followOy };
+}
+const snapCam = () => Object.assign(cam, camTarget());
+let last = performance.now(), lastTf = '', t0 = 0;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (W.walking) {
+    const v = (L.cw + L.gx) / SPEEDS[S.settings.speed].walk;
+    W.s = Math.min(W.target, W.s + v * dt);
+    if (W.s >= W.target) { W.walking = false; const r = W.resolve; W.resolve = null; r && r(); }
+    placeWalker();
+  }
+  const t = camTarget(), k = 1 - Math.exp(-dt * 2.4);
+  for (const key of ['x', 'y', 'p', 'z', 'oy']) cam[key] += (t[key] - cam[key]) * k;
+  cam.a += (((t.a - cam.a) % 360 + 540) % 360 - 180) * k; // 走最短的转向
+  const P = Math.max(sw, sh) * .9, D = P / cam.z - P;
+  const tf = `translate3d(${(sw / 2).toFixed(1)}px,${(sh / 2 + cam.oy).toFixed(1)}px,${(-D).toFixed(1)}px) rotateX(${cam.p.toFixed(2)}deg) rotateZ(${cam.a.toFixed(2)}deg) translate(${(-cam.x).toFixed(1)}px,${(-cam.y).toFixed(1)}px)`;
+  if (tf !== lastTf) {
+    stage.style.perspective = P.toFixed(0) + 'px';
+    board.style.transform = lastTf = tf;
+    $('#fog').style.opacity = Math.min(1, cam.p / 55).toFixed(2);
+  }
+  // 小人是正对镜头的立牌：抵消画板的偏航与俯仰，脚踩在路上
+  const w = W.pos;
+  walkerEl.style.transform = `translate(${(w.x - 26).toFixed(1)}px,${(w.y - 84).toFixed(1)}px) rotateZ(${(-cam.a).toFixed(2)}deg) rotateX(${(-cam.p).toFixed(2)}deg)`;
+  if (t0) { const f = Math.floor((now - t0) / 1000 * 24); $('#f-tc').textContent = `00:${pad2(Math.floor(f / 1440) % 60)}:${pad2(Math.floor(f / 24) % 60)}:${pad2(f % 24)}`; }
+}
+
+/* ---------------- 放映脚本 ---------------- */
+let tok = 0;
+const wait = (ms, my) => new Promise(r => setTimeout(r, ms)).then(() => my === tok);
+const walkTo = (s, my) => new Promise(r => { if (my !== tok) return r(false); W.target = s; W.walking = true; W.resolve = () => r(my === tok); });
+function resetWalk(s = 0) { W.s = W.target = s; W.walking = false; W.resolve = null; W.dir = 1; walkerEl.classList.remove('waving'); placeWalker(true); }
+function overlay(id, html) { const el = $('#' + id); if (html != null) el.innerHTML = html; el.classList.toggle('on', html != null); }
+const titleHTML = () => { const p = S.prologue; return `<div class="kicker">A YEAR ON FOOT · VOL.${esc(p.year)}</div><div class="year">${esc(p.year)}</div><h1>${esc(p.title)}</h1><div class="sub">${esc(p.subtitle)}</div><p class="op">${br(p.opener)}</p>`; };
+const endHTML = () => { const e = S.epilogue; return `<div class="kicker">THE END · 片尾</div><p class="body">${br(e.body)}</p><div class="wish">${br(e.wish)}</div><div class="sign">${esc(e.sign)}<br>${esc(e.date)}</div>`; };
+
+async function showMonth(m, my) {
+  const mo = S.months[m], per = SPEEDS[S.settings.speed].photo * 1000;
+  const show = $('#show'), pile = $('#pile'), card = monthDays[m].el;
+  cam.mode = 'month'; cam.m = m; card.classList.add('cur');
+  if (!await wait(700, my)) return false;
+  $('#stxt').innerHTML = `<div class="stamp"><span>${pad2(m + 1)} · ${MN[m]} · ${ME[m]}</span>${mo.location ? `<span class="loc">◎ ${esc(mo.location)}</span>` : ''}</div>${mo.title ? `<h2>${esc(mo.title)}</h2>` : ''}${mo.body ? `<p>${br(mo.body)}</p>` : ''}`;
+  show.classList.toggle('textonly', !mo.photos.length);
+  show.classList.add('on');
+  const flyFrom = () => { const a = card.getBoundingClientRect(), b = pile.getBoundingClientRect(); return [a.left + a.width / 2 - (b.left + b.width / 2), a.top + a.height / 2 - (b.top + b.height / 2)]; };
+  const R = rnd(m * 31 + 7);
+  for (const [j, ph] of mo.photos.entries()) {
+    $$('.pf', pile).forEach((el, i, all) => { el.classList.add('old'); if (all.length - i > 3) el.remove(); });
+    const el = document.createElement('figure'); el.className = 'pf fly';
+    const [fx, fy] = flyFrom();
+    el.style.cssText = `--ar:${clampAr(ph.ar)};--fx:${fx}px;--fy:${fy}px;--r:${j ? ((R() - .5) * 10).toFixed(1) : -1.5}deg;--dx:${j ? ((R() - .5) * 4).toFixed(1) : 0}cqmin;--dy:${j ? ((R() - .5) * 3).toFixed(1) : 0}cqmin`;
+    el.innerHTML = `<div class="win"><img src="${ph.src}" alt=""></div>${ph.caption ? `<figcaption>${esc(ph.caption)}</figcaption>` : ''}`;
+    pile.appendChild(el); el.offsetWidth; el.classList.remove('fly');
+    if (!await wait(Math.max(per, j === 0 ? 3000 : 0), my)) return false;
+  }
+  if (!mo.photos.length && !await wait(3200, my)) return false;
+  const [fx, fy] = flyFrom();
+  $$('.pf', pile).forEach(el => { el.style.setProperty('--fx', fx + 'px'); el.style.setProperty('--fy', fy + 'px'); el.classList.add('fly'); });
+  show.classList.remove('on');
+  if (!await wait(800, my)) return false;
+  pile.innerHTML = ''; card.classList.remove('cur'); cam.mode = 'follow';
+  return true;
+}
+function clearShow() { $('#show').classList.remove('on'); $('#pile').innerHTML = ''; $$('.month.cur').forEach(e => e.classList.remove('cur')); }
+
+async function play(my) {
+  // 从小人背后开场
+  resetWalk(0); cam.mode = 'follow'; snapCam(); overlay('ending', null);
+  overlay('title', titleHTML());
+  if (!await wait(3400, my)) return;
+  overlay('title', null);
+  if (!await wait(900, my)) return;
+  for (let m = 0; m < 12; m++) {
+    if (!await walkTo(stopS[m], my)) return;
+    if (hasContent(m) && !await showMonth(m, my)) return;
+  }
+  if (!await walkTo(pathLen, my)) return;
+  cam.mode = 'overview'; walkerEl.classList.add('waving');
+  if (!await wait(1800, my)) return;
+  overlay('ending', endHTML());
+  if (!await wait(2500, my)) return;
+  audio.fadeOut();
+  if (!await wait(2600, my)) return;
+  $('#end-hint').classList.add('on');
+}
+
+/* 预览单月（编辑态） */
+async function previewMonth(m) {
+  if (inCinema()) return;
+  const my = ++tok; clearShow(); overlay('title', null); overlay('ending', null);
+  resetWalk(stopS[m]);
+  if (await showMonth(m, my)) cam.mode = 'overview';
+}
+function focusMonth(m) { if (inCinema()) return; ++tok; clearShow(); resetWalk(stopS[m]); cam.mode = 'month'; cam.m = m; }
+
+/* ---------------- 配乐 ---------------- */
+function synth(ctx, out) {
+  const midi = m => 440 * 2 ** ((m - 69) / 12);
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(out);
+  const dl = ctx.createDelay(); dl.delayTime.value = .33; const fb = ctx.createGain(); fb.gain.value = .32; const wet = ctx.createGain(); wet.gain.value = .22;
+  dl.connect(fb).connect(dl); dl.connect(wet).connect(lp);
+  const CH = [[48, 55, 59, 64, 67, 71], [45, 52, 55, 60, 64, 67], [41, 48, 52, 57, 60, 64], [43, 50, 55, 59, 62, 66]];
+  const PAT = [0, 2, 4, 5, 3, 4, 2, 1], beat = .42;
+  const note = (f, t, v, dur) => {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), ga = ctx.createGain(), g2 = ctx.createGain();
+    o.frequency.value = f; o2.frequency.value = f * 2.005; g2.gain.value = .18;
+    o2.connect(g2).connect(ga); o.connect(ga); ga.connect(lp); ga.connect(dl);
+    ga.gain.setValueAtTime(0, t); ga.gain.linearRampToValueAtTime(v, t + .012); ga.gain.exponentialRampToValueAtTime(.0008, t + dur);
+    o.start(t); o2.start(t); o.stop(t + dur + .05); o2.stop(t + dur + .05);
+  };
+  const pad = (ch, t, len) => [ch[0] - 12, ch[1] - 12, ch[2] - 12].forEach(m => {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'triangle'; o.frequency.value = midi(m); f.type = 'lowpass'; f.frequency.value = 700;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.045, t + 1.4); g.gain.setValueAtTime(.045, t + len - .6); g.gain.linearRampToValueAtTime(0, t + len + .4);
+    o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + len + .5);
+  });
+  let next = ctx.currentTime + .1, step = 0;
+  const timer = setInterval(() => {
+    while (next < ctx.currentTime + .35) {
+      const ch = CH[Math.floor(step / 8) % 4];
+      if (step % 8 === 0) pad(ch, next, beat * 8);
+      note(midi(ch[PAT[step % 8]]), next, step % 8 === 0 ? .15 : .1, 2.2);
+      next += beat * (1 + (Math.random() - .5) * .04); step++;
+    }
+  }, 90);
+  const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * .25 + (Math.random() < .0004 ? (Math.random() * 2 - 1) * 1.2 : 0);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = .6;
+  const ng = ctx.createGain(); ng.gain.value = .05; src.connect(bp).connect(ng).connect(out); src.start();
+  return () => { clearInterval(timer); try { src.stop(); } catch {} };
+}
+const audio = {
+  ctx: null, master: null, stopSynth: null, el: null, iv: null,
+  mode() { const m = S.settings.bgmMode; return m === 'custom' && !bgmURL ? 'synth' : m; },
+  prime() { // 必须在点击手势里调用
+    const m = this.mode(); if (m === 'mute') return;
+    if (m === 'custom') { this.el = new Audio(bgmURL); this.el.loop = true; this.el.muted = true; this.el.play().catch(() => {}); }
+    else { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); this.ctx.resume(); }
+  },
+  start() {
+    const m = this.mode(); if (m === 'mute') return;
+    if (m === 'custom' && this.el) { const el = this.el; el.currentTime = 0; el.volume = 0; el.muted = false; el.play().catch(() => {}); this.ramp(1, 1.8); }
+    else if (this.ctx) { const c = this.ctx; this.master = c.createGain(); this.master.gain.setValueAtTime(0, c.currentTime); this.master.gain.linearRampToValueAtTime(.85, c.currentTime + 1.8); this.master.connect(c.destination); this.stopSynth = synth(c, this.master); }
+  },
+  ramp(to, sec) { clearInterval(this.iv); const el = this.el, from = el.volume, t1 = performance.now(); this.iv = setInterval(() => { const u = Math.min(1, (performance.now() - t1) / (sec * 1000)); el.volume = from + (to - from) * u; if (u >= 1) clearInterval(this.iv); }, 40); },
+  fadeOut() {
+    if (this.el) this.ramp(0, 2.5);
+    if (this.master) { const g = this.master.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 2.5); }
+  },
+  stop() {
+    clearInterval(this.iv); if (this.el) { this.el.pause(); this.el = null; }
+    if (this.master) { this.fadeOut(); const m = this.master, s = this.stopSynth; setTimeout(() => { s && s(); m.disconnect(); }, 2600); this.master = this.stopSynth = null; }
+  }
+};
+
+/* ---------------- 纯净放映 ---------------- */
+let fsOn = false;
+const inCinema = () => document.body.classList.contains('cinema');
+async function startCinema() {
+  if (inCinema()) return;
+  const my = ++tok; clearShow();
+  audio.prime();
+  document.body.classList.add('cinema'); $('#end-hint').classList.remove('on');
+  const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (rq) { try { await rq.call(el); fsOn = true; } catch {} }
+  resetWalk(0); cam.mode = 'follow'; snapCam(); overlay('title', null); overlay('ending', null);
+  $('#f-tc').textContent = '00:00:00:00'; t0 = 0;
+  if (S.settings.countdown) {
+    const Ld = $('#leader'); Ld.classList.add('on');
+    for (const n of [3, 2, 1]) { $('#leader-n').textContent = n; if (!await wait(1000, my)) return; }
+    Ld.classList.remove('on');
+  } else if (!await wait(400, my)) return;
+  audio.start(); t0 = performance.now();
+  play(my);
+}
+function stopCinema() {
+  if (!inCinema()) return;
+  ++tok; audio.stop(); t0 = 0; clearShow(); overlay('title', null); overlay('ending', null);
+  W.walking = false; walkerEl.classList.remove('waving'); placeWalker(); cam.mode = 'overview';
+  document.body.classList.remove('cinema'); $('#leader').classList.remove('on'); $('#end-hint').classList.remove('on');
+  if (fsOn && (document.fullscreenElement || document.webkitFullscreenElement)) (document.exitFullscreen || document.webkitExitFullscreen).call(document)?.catch?.(() => {});
+  fsOn = false;
+}
+const onFs = () => { if (!(document.fullscreenElement || document.webkitFullscreenElement) && fsOn) { fsOn = false; stopCinema(); } };
+document.addEventListener('fullscreenchange', onFs); document.addEventListener('webkitfullscreenchange', onFs);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') stopCinema(); });
+$('#viewport').addEventListener('dblclick', () => { if (inCinema()) stopCinema(); });
+$('#btn-play').onclick = startCinema; $('#gate-play').onclick = startCinema;
+board.addEventListener('click', e => { const c = e.target.closest('.month'); if (c && !inCinema()) previewMonth(+c.dataset.m); });
+
+/* ---------------- 编辑器 ---------------- */
+function applySettings() {
+  const s = S.settings, b = document.body;
+  b.dataset.theme = s.theme; b.dataset.aspect = s.aspect; b.classList.toggle('framed', !!s.filmFrame);
+  $$('[data-asp]').forEach(x => x.classList.toggle('on', x.dataset.asp === s.aspect));
+  $('#f-stock').textContent = { darkroom: '35MM · WARM 400', cream: '35MM · PORTRA', silver: '35MM · SILVER 3200' }[s.theme];
+  $('#bgm-name').textContent = s.bgmName ? '♪ ' + s.bgmName : '未选择文件';
+}
+function fillBinds(root = document) {
+  $$('[data-bind]', root).forEach(el => { const v = getPath(S, el.dataset.bind); if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? ''; });
+}
+document.addEventListener('input', e => {
+  const el = e.target.closest?.('[data-bind]'); if (!el) return;
+  const p = el.dataset.bind;
+  setPath(S, p, el.type === 'checkbox' ? el.checked : el.value);
+  if (p.startsWith('settings.')) { applySettings(); fillBinds($('#topbar')); fillBinds($('#t4')); }
+  if (p.startsWith('prologue.')) scheduleBoard();
+  if (p.startsWith('walker.')) { updateWalker(); $$('.preset').forEach(x => x.classList.remove('on')); }
+  save();
+});
+$$('[data-asp]').forEach(b => b.onclick = () => { if (inCinema()) return; S.settings.aspect = b.dataset.asp; applySettings(); buildBoard(); cam.mode = 'overview'; save(); });
+$('#btn-drawer').onclick = () => document.body.classList.toggle('drawer-open');
+$$('.tabs button').forEach(b => b.onclick = () => {
+  $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.id === b.dataset.tab));
+});
+$('#m-list').addEventListener('focusin', e => { const c = e.target.closest('.card'); if (c && !e.target.matches('button')) focusMonth(+c.dataset.m); });
+
+const PRESETS = [
+  { name: '旅行者', w: { hairStyle: 'short', acc: 'bag', hair: '#2b2220', skin: '#e8c4a6', coat: '#c8603a', scarf: '#d99b52', pants: '#2b2730' } },
+  { name: '冬日', w: { hairStyle: 'long', acc: 'hat', hair: '#4a3328', skin: '#f0d0b4', coat: '#e9e2d6', scarf: '#b8473f', pants: '#3a3f4a' } },
+  { name: '学生', w: { hairStyle: 'ponytail', acc: 'bag', hair: '#1f1a18', skin: '#efcfb2', coat: '#3f5f7a', scarf: '#f2efe8', pants: '#2b3140' } },
+  { name: '文艺', w: { hairStyle: 'bun', acc: 'none', hair: '#3a2a22', skin: '#e8c4a6', coat: '#7a8a5a', scarf: '#e0b46a', pants: '#5a4636' } },
+  { name: '酷', w: { hairStyle: 'short', acc: 'both', hair: '#c9a46a', skin: '#d9b08f', coat: '#22252b', scarf: '#2f6f73', pants: '#16181c' } }
+];
+$('#presets').innerHTML = PRESETS.map((p, i) => `<button class="preset" data-p="${i}"><i style="background:${p.w.coat}"></i>${p.name}</button>`).join('');
+$('#presets').addEventListener('click', e => {
+  const b = e.target.closest('[data-p]'); if (!b) return;
+  S.walker = { ...PRESETS[+b.dataset.p].w }; fillBinds($('#t5')); updateWalker(); save();
+  $$('.preset').forEach(x => x.classList.toggle('on', x === b));
+});
+
+function renderMonthList() {
+  $('#m-list').innerHTML = S.months.map((mo, m) => `
+  <div class="card" data-m="${m}">
+    <div class="card-h"><b>${pad2(m + 1)} ${MN[m]}<small>${ME[m]}</small></b><button data-act="preview">▶ 预览此月</button></div>
+    <div class="row2"><label>标题<input data-bind="months.${m}.title" placeholder="这个月的一句话"></label><label>地点<input data-bind="months.${m}.location"></label></div>
+    <label>故事<textarea rows="2" data-bind="months.${m}.body"></textarea></label>
+    <div class="thumbs">${mo.photos.map((p, j) => `<div class="th"><img src="${p.src}" alt=""><div class="ops">${m ? `<button data-act="mv" data-d="-1" data-j="${j}" aria-label="移到上个月">‹</button>` : ''}${m < 11 ? `<button data-act="mv" data-d="1" data-j="${j}" aria-label="移到下个月">›</button>` : ''}<button data-act="rm" data-j="${j}" aria-label="移除照片">×</button></div><input placeholder="图注" data-bind="months.${m}.photos.${j}.caption"></div>`).join('')}
+      ${mo.photos.length < MAX_PHOTOS ? `<label class="add">＋ 照片<input type="file" accept="image/*" multiple data-act="add" hidden></label>` : ''}</div>
+  </div>`).join('');
+  fillBinds($('#m-list'));
+}
+function structural() { renderMonthList(); buildBoard(); save(); }
+$('#m-list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const m = +b.closest('.card').dataset.m, mo = S.months[m], j = +b.dataset.j;
+  if (b.dataset.act === 'preview') return previewMonth(m);
+  if (b.dataset.act === 'rm') mo.photos.splice(j, 1);
+  if (b.dataset.act === 'mv') { const to = S.months[m + +b.dataset.d]; if (to.photos.length >= MAX_PHOTOS) return alert('那个月已经满 9 张了'); to.photos.push(...mo.photos.splice(j, 1)); }
+  structural(); focusMonth(m);
+});
+$('#m-list').addEventListener('change', async e => {
+  if (e.target.dataset.act !== 'add') return;
+  const m = +e.target.closest('.card').dataset.m, mo = S.months[m];
+  for (const f of [...e.target.files].slice(0, MAX_PHOTOS - mo.photos.length)) { try { mo.photos.push(await compress(f)); } catch { alert(`无法读取 ${f.name}（HEIC 请先转成 JPG）`); } }
+  structural(); focusMonth(m);
+});
+
+async function compress(file) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); }); }
+  const w0 = img.width, h0 = img.height, s = Math.min(1, 1920 / Math.max(w0, h0)), w = Math.round(w0 * s), h = Math.round(h0 * s);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return { src: c.toDataURL('image/jpeg', .86), ar: +(w / h).toFixed(3), caption: '' };
+}
+$('#batch-in').onchange = async e => {
+  const files = [...e.target.files].sort((a, b) => a.lastModified - b.lastModified); e.target.value = '';
+  if (!files.length) return;
+  const st = $('#batch-status'); let ok = 0, bad = 0, full = 0;
+  for (let k = 0; k < files.length; k++) {
+    st.textContent = `压缩中 ${k + 1}/${files.length}…`;
+    const mo = S.months[new Date(files[k].lastModified).getMonth()];
+    if (mo.photos.length >= MAX_PHOTOS) { full++; continue; }
+    try { mo.photos.push(await compress(files[k])); ok++; } catch { bad++; }
+  }
+  st.textContent = `已导入 ${ok} 张` + (bad ? `，${bad} 张无法读取（HEIC 请先转 JPG）` : '') + (full ? `，${full} 张因该月已满 9 张跳过` : '') + '。放错月份可用 ‹ › 挪动。';
+  structural();
+};
+$('#bgm-in').onchange = e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  bgmBlob = f; if (bgmURL) URL.revokeObjectURL(bgmURL); bgmURL = URL.createObjectURL(f);
+  idb.set('bgm', f).catch(() => {});
+  S.settings.bgmMode = 'custom'; S.settings.bgmName = f.name; applySettings(); fillBinds($('#t4')); save();
+};
+$('#reset-sample').onclick = () => { if (!confirm('用默认示例替换当前全部图文？')) return; const st = S.settings, wk = S.walker; S = sampleState(); S.settings = st; S.walker = wk; fillBinds(); structural(); };
+$('#reset-blank').onclick = () => { if (!confirm('清空所有图文，从空白开始？')) return; const st = S.settings, wk = S.walker; S = blankState(); S.settings = st; S.walker = wk; fillBinds(); structural(); };
+
+/* ---------------- 导出成品放映版 ---------------- */
+const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+$('#btn-export').onclick = async () => {
+  const btn = $('#btn-export'); btn.textContent = '打包中…'; btn.disabled = true;
+  try {
+    const bgm = S.settings.bgmMode === 'custom' && bgmBlob ? await toDataURL(bgmBlob) : null;
+    const data = JSON.stringify({ state: S, bgm, mode: 'player' }).replace(/</g, '\\u003c');
+    const html = PRISTINE.replace('</head>', () => '<script id="preset">window.__PRESET__=' + data + '<\/script>\n</head>');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    a.download = `${S.prologue.year || ''}-年度总结-放映版.html`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    btn.textContent = `已导出 ${(html.length / 1048576).toFixed(1)}MB`;
+  } finally { setTimeout(() => { btn.textContent = '导出成品 HTML'; btn.disabled = false; }, 2500); }
+};
+
+/* ---------------- 启动 ---------------- */
+(async () => {
+  if (isPlayer) { S = normalize(PRESET.state); bgmURL = PRESET.bgm; document.body.classList.add('player'); }
+  else {
+    try { S = await idb.get('state'); bgmBlob = await idb.get('bgm'); } catch {}
+    S = S ? normalize(S) : sampleState();
+    if (bgmBlob) bgmURL = URL.createObjectURL(bgmBlob);
+    if (innerWidth >= 900) document.body.classList.add('drawer-open');
+    save();
+  }
+  applySettings(); fillBinds(); renderMonthList(); buildBoard(); updateWalker();
+  snapCam();
+  requestAnimationFrame(loop);
+})();
+})();
+</script>
+</body>
+</html>
