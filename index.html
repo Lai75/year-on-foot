@@ -355,7 +355,8 @@ const fMonthEl = $('#f-month');
 const W = { s: 0, target: 0, dir: 1, walking: false, resolve: null };
 // 镜头：x,y 注视点（画板坐标）；a 偏航；p 俯仰（0=正俯视）；z 缩放；oy 注视点在屏幕上的下移量
 const cam = { x: 0, y: 0, a: 0, p: 0, z: 1, oy: 0, mode: 'overview', m: 0 };
-let REC = null, noiseCanvas = null;
+let REC = null, noiseCanvas = null, VCLK = null;
+const clk = () => VCLK ? VCLK.t : performance.now();
 // 过渡曲线 + 淡入淡出：和 CSS transition 同样的时长与缓动
 const bez = (x1, y1, x2, y2) => t => {
   if (t <= 0) return 0; if (t >= 1) return 1;
@@ -366,8 +367,8 @@ const bez = (x1, y1, x2, y2) => t => {
 const EASE = bez(.25, .1, .25, 1), EOUT = bez(0, 0, .58, 1), SPRING = bez(.2, .9, .25, 1.04);
 class Fade {
   constructor(ms, ease = EASE) { this.ms = ms; this.ease = ease; this.from = this.to = 0; this.t = -1e9; }
-  set(on) { this.from = this.val(); this.to = on ? 1 : 0; this.t = performance.now(); }
-  val() { const u = Math.min(1, (performance.now() - this.t) / this.ms); return this.from + (this.to - this.from) * this.ease(u); }
+  set(on) { this.from = this.val(); this.to = on ? 1 : 0; this.t = clk(); }
+  val() { const u = Math.min(1, (clk() - this.t) / this.ms); return this.from + (this.to - this.from) * this.ease(u); }
 }
 const V = { title: new Fade(900), ending: new Fade(900), show: new Fade(600), text: new Fade(700), textonly: false, m: 0, cur: -1, pile: [] };
 let sw = 1, sh = 1, fit = 1;
@@ -474,8 +475,8 @@ function camTarget() {
 const snapCam = () => Object.assign(cam, camTarget());
 const fogEl = $('#fog'), tcEl = $('#f-tc');
 let last = performance.now(), lastTf = '', lastWf = '', lastFog = '', lastP = '', lastTc = '', t0 = 0;
-function loop(now) {
-  requestAnimationFrame(loop);
+function loop(now) { requestAnimationFrame(loop); if (!VCLK) step(now); }
+function step(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (W.walking) {
     const v = (L.cw + L.gx) / SPEEDS[S.settings.speed].walk;
@@ -498,12 +499,12 @@ function loop(now) {
   const wf = `translate(${(w.x - 26).toFixed(1)}px,${(w.y - 84).toFixed(1)}px) rotateZ(${(-cam.a).toFixed(2)}deg) rotateX(${(-cam.p).toFixed(2)}deg)`;
   if (wf !== lastWf) walkerEl.style.transform = lastWf = wf;
   if (t0 && S.settings.filmFrame) { const f = Math.floor((now - t0) / 1000 * 24), tc = `00:${pad2(Math.floor(f / 1440) % 60)}:${pad2(Math.floor(f / 24) % 60)}:${pad2(f % 24)}`; if (tc !== lastTc) tcEl.textContent = lastTc = tc; }
-  recTick(now);
+  if (!VCLK) recTick(now);
 }
 
 /* ---------------- 放映脚本 ---------------- */
 let tok = 0;
-const wait = (ms, my) => new Promise(r => setTimeout(r, ms)).then(() => my === tok);
+const wait = (ms, my) => (VCLK ? new Promise(r => VCLK.timers.push({ at: VCLK.t + ms, r })) : new Promise(r => setTimeout(r, ms))).then(() => my === tok);
 const walkTo = (s, my) => new Promise(r => { if (my !== tok) return r(false); W.target = s; W.walking = true; W.resolve = () => r(my === tok); });
 function resetWalk(s = 0) { W.s = W.target = s; W.walking = false; W.resolve = null; W.dir = 1; walkerEl.classList.remove('waving'); placeWalker(true); }
 function overlay(id, html) { const el = $('#' + id); if (html != null) el.innerHTML = html; el.classList.toggle('on', html != null); V[id]?.set(html != null); }
@@ -529,7 +530,7 @@ async function showMonth(m, my) {
     el.style.cssText = `--ar:${clampAr(ph.ar)};--fx:${fx}px;--fy:${fy}px;--r:${r.toFixed(1)}deg;--dx:${dx.toFixed(1)}cqmin;--dy:${dy.toFixed(1)}cqmin`;
     el.innerHTML = `<div class="win"><img src="${ph.src}" alt=""></div>${ph.caption ? `<figcaption>${esc(ph.caption)}</figcaption>` : ''}`;
     pile.appendChild(el); el.offsetWidth; el.classList.remove('fly');
-    const pe = { ph, r, dx, dy, born: performance.now(), tf: new Fade(900, SPRING), op: new Fade(600), old: new Fade(600) };
+    const pe = { ph, r, dx, dy, born: clk(), tf: new Fade(900, SPRING), op: new Fade(600), old: new Fade(600) };
     pe.tf.set(true); pe.op.set(true); V.pile.push(pe);
     if (!await wait(Math.max(per, j === 0 ? 3000 : 0), my)) return false;
   }
@@ -575,7 +576,7 @@ async function previewMonth(m) {
 function focusMonth(m) { if (inCinema()) return; ++tok; clearShow(); resetWalk(stopS[m]); cam.mode = 'month'; cam.m = m; }
 
 /* ---------------- 配乐 ---------------- */
-function synth(ctx, out) {
+function synth(ctx, out, until) {
   const midi = m => 440 * 2 ** ((m - 69) / 12);
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(out);
   const dl = ctx.createDelay(); dl.delayTime.value = .33; const fb = ctx.createGain(); fb.gain.value = .32; const wet = ctx.createGain(); wet.gain.value = .22;
@@ -596,14 +597,15 @@ function synth(ctx, out) {
     o.connect(f).connect(g).connect(out); o.start(t); o.stop(t + len + .5);
   });
   let next = ctx.currentTime + .1, step = 0;
-  const timer = setInterval(() => {
-    while (next < ctx.currentTime + .35) {
+  const fill = horizon => {
+    while (next < horizon) {
       const ch = CH[Math.floor(step / 8) % 4];
       if (step % 8 === 0) pad(ch, next, beat * 8);
       note(midi(ch[PAT[step % 8]]), next, step % 8 === 0 ? .15 : .1, 2.2);
       next += beat * (1 + (Math.random() - .5) * .04); step++;
     }
-  }, 90);
+  };
+  const timer = until ? (fill(until), 0) : setInterval(() => fill(ctx.currentTime + .35), 90);
   const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * .25 + (Math.random() < .0004 ? (Math.random() * 2 - 1) * 1.2 : 0);
   const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
@@ -630,6 +632,7 @@ const audio = {
   },
   ramp(to, sec) { clearInterval(this.iv); const el = this.el, from = el.volume, t1 = performance.now(); this.iv = setInterval(() => { const u = Math.min(1, (performance.now() - t1) / (sec * 1000)); el.volume = from + (to - from) * u; if (u >= 1) clearInterval(this.iv); }, 40); },
   fadeOut() {
+    if (VCLK) { if (REC) REC.fadeAt = VCLK.t; return; }
     if (this.el) this.ramp(0, 2.5);
     if (this.master) { const g = this.master.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 2.5); }
   },
@@ -1020,41 +1023,146 @@ function recUI(msg, btns) {
 }
 $('#rec-btns').addEventListener('click', e => { const b = e.target.closest('[data-rec]'); if (!b) return; if (b.dataset.rec === 'save') saveVideo(); else endRec(); });
 
+// ---- 离线逐帧生成：虚拟时钟推进放映脚本，每帧画好后交给 WebCodecs 编码，不会丢帧 ----
+const loadMuxer = () => window.Mp4Muxer ? Promise.resolve(window.Mp4Muxer) : (loadMuxer.p = loadMuxer.p || new Promise((res, rej) => {
+  const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';
+  sc.onload = () => window.Mp4Muxer ? res(window.Mp4Muxer) : rej(new Error('mux'));
+  sc.onerror = () => { loadMuxer.p = null; sc.remove(); rej(new Error('视频组件加载失败，请检查网络')); };
+  document.head.appendChild(sc);
+}));
+async function pickVideoCfg(w, h) {
+  if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') return null;
+  for (const [codec, mux] of [['avc1.640028', 'avc'], ['avc1.4d0028', 'avc'], ['avc1.42e028', 'avc'], ['vp09.00.40.08', 'vp9']]) {
+    const cfg = { codec, width: w, height: h, bitrate: 4.5e6, framerate: 30, ...(mux === 'avc' ? { avc: { format: 'avc' } } : {}) };
+    try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch {}
+  }
+  return null;
+}
+async function pickAudioCfg() {
+  if (typeof AudioEncoder !== 'function' || typeof AudioData !== 'function' || typeof OfflineAudioContext !== 'function') return null;
+  for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) {
+    const cfg = { codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 160000 };
+    try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch {}
+  }
+  return null;
+}
+const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+const yq = [], ych = new MessageChannel(); ych.port1.onmessage = () => yq.shift()?.();
+const yieldTask = () => new Promise(r => { yq.push(r); ych.port2.postMessage(0); });
+// 把虚拟时钟推进到 t：按时间顺序触发到期的 wait()，并让脚本把后续步骤跑完
+async function advance(t) {
+  for (let n = 0; n < 100; n++) {
+    let nx = null; for (const x of VCLK.timers) if (x.at <= t && (!nx || x.at < nx.at)) nx = x;
+    if (!nx) break;
+    VCLK.timers.splice(VCLK.timers.indexOf(nx), 1); VCLK.t = nx.at; nx.r(); await yieldTask();
+  }
+  VCLK.t = t; await yieldTask();
+}
+async function renderOffline(my, R, VW, VH, vc, ac, M) {
+  const fps = 30, T0 = 1000, total = Math.ceil(REC.len * fps);
+  const muxer = new M.Muxer({ target: new M.ArrayBufferTarget(), video: { codec: vc.mux, width: VW, height: VH, frameRate: fps }, ...(ac ? { audio: { codec: ac.mux, sampleRate: 48000, numberOfChannels: 2 } } : {}), fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+  let fail = null;
+  const venc = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { fail = e; } });
+  venc.configure(vc.cfg);
+  VCLK = { t: T0, timers: [] }; REC.fadeAt = null;
+  resetWalk(0); cam.mode = 'follow'; snapCam(); last = T0; t0 = T0;
+  let done = false, i = 0, endAt = Infinity;
+  play(my).then(() => { done = true; });
+  while (i < endAt && i < total * 3) {
+    if (REC?.my !== my) { try { venc.close(); } catch {} return null; }
+    if (fail) throw fail;
+    const vt = T0 + i * 1000 / fps;
+    await advance(vt);
+    if (REC?.my !== my) { try { venc.close(); } catch {} return null; }
+    step(vt); R.render(vt);
+    const fr = new VideoFrame(R.canvas, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+    venc.encode(fr, { keyFrame: i % (fps * 2) === 0 }); fr.close();
+    while (venc.encodeQueueSize > 3 && !fail) await sleepMs(4);
+    i++;
+    if (done && endAt === Infinity) endAt = i + Math.round(1.2 * fps);
+    if (i % 10 === 0) $('#rec-msg').textContent = `正在生成视频 ${Math.min(99, Math.floor(i / total * 100))}%　请保持屏幕亮着，别切到别的应用`;
+  }
+  await venc.flush(); if (fail) throw fail; venc.close();
+  REC.dur = i / fps;
+  const fadeAt = REC.fadeAt == null ? null : (REC.fadeAt - T0) / 1000;
+  VCLK = null; t0 = 0;
+  if (ac) {
+    $('#rec-msg').textContent = '正在合成配乐…';
+    await encodeAudio(muxer, ac, await renderAudio(REC.dur, fadeAt));
+  }
+  muxer.finalize();
+  return new Blob([muxer.target.buffer], { type: 'video/mp4' });
+}
+async function renderAudio(dur, fadeAt) {
+  const sr = 48000, ctx = new OfflineAudioContext(2, Math.ceil(dur * sr), sr), m = audio.mode(), peak = m === 'synth' ? .85 : 1;
+  const g = ctx.createGain(); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(peak, 1.8);
+  if (fadeAt != null) { const f = Math.max(1.8, fadeAt); g.gain.setValueAtTime(peak, f); g.gain.linearRampToValueAtTime(0, f + 2.5); }
+  g.connect(ctx.destination);
+  if (m === 'custom') { const buf = await ctx.decodeAudioData(await bgmBlob.arrayBuffer()); const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(g); s.start(0); }
+  else synth(ctx, g, dur);
+  return ctx.startRendering();
+}
+async function encodeAudio(muxer, ac, buf) {
+  let fail = null;
+  const enc = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: e => { fail = e; } });
+  enc.configure(ac.cfg);
+  const n = buf.length, L0 = buf.getChannelData(0), R0 = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0), step = 4800;
+  for (let i = 0; i < n; i += step) {
+    const k = Math.min(step, n - i), d = new Float32Array(k * 2); d.set(L0.subarray(i, i + k), 0); d.set(R0.subarray(i, i + k), k);
+    const ad = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: k, numberOfChannels: 2, timestamp: Math.round(i / 48 * 1000), data: d });
+    enc.encode(ad); ad.close();
+    if (fail) throw fail;
+    if (enc.encodeQueueSize > 20) await sleepMs(1);
+  }
+  await enc.flush(); enc.close(); if (fail) throw fail;
+}
+// 浏览器没有 WebCodecs 时的备用：实时录制
+async function recordRealtime(my, R) {
+  REC.rt = true;
+  const stream = R.canvas.captureStream(30), at = audio.rec ? audio.rec.stream.getAudioTracks() : [];
+  at.forEach(t => stream.addTrack(t));
+  const mime = pickMime(at.length > 0), chunks = [], mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6e6 });
+  mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+  REC.mr = mr; mr.start(1000);
+  audio.start(); t0 = REC.t0 = performance.now();
+  await play(my);
+  if (REC?.my !== my || !await wait(1200, my)) return null;
+  const blob = await new Promise(res => { mr.onstop = () => res(new Blob(chunks, { type: (mr.mimeType || mime).split(';')[0] })); mr.stop(); });
+  REC.dur = (performance.now() - REC.t0) / 1000;
+  return blob;
+}
+
 async function startRecord() {
   if (REC || inCinema()) return;
-  if (!canRecord()) { alertBox('这个浏览器不能直接生成视频。请用最新版的 Chrome（安卓 / 电脑）或 Safari（iPhone）打开。'); return; }
   const my = ++tok; clearShow(); overlay('title', null); overlay('ending', null);
-  audio.prime(true); // 必须在点击里
+  const wantAudio = audio.mode() !== 'mute';
+  audio.prime(true); // 备用的实时录制需要在点击里启动声音
   const [VW, VH] = S.settings.aspect === '9:16' ? [720, 1280] : [1280, 720];
   REC = { w: VW, h: VH, my };
   document.body.classList.add('cinema', 'rec'); $('#rec-view').replaceChildren();
   recUI('准备中…', [['cancel', '取消']]);
   try {
     resize(); resetWalk(0); cam.mode = 'follow'; snapCam();
-    const [imgs, wf] = await Promise.all([loadPhotos(), walkerFrames()]);
+    const [imgs, wf, vc, ac] = await Promise.all([loadPhotos(), walkerFrames(), pickVideoCfg(VW, VH), wantAudio ? pickAudioCfg() : null]);
     if (REC?.my !== my) return;
     const R = makeRenderer(VW, VH, imgs, wf);
-    $('#rec-view').replaceChildren(R.canvas); R.render(performance.now()); REC.r = R;
-    const stream = R.canvas.captureStream(30), at = audio.rec ? audio.rec.stream.getAudioTracks() : [];
-    at.forEach(t => stream.addTrack(t));
-    const mime = pickMime(at.length > 0), chunks = [], mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6e6 });
-    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
-    REC.mr = mr; mr.start(1000);
+    $('#rec-view').replaceChildren(R.canvas); R.render(performance.now()); REC.r = R; REC.len = filmLength();
     try { REC.lock = await navigator.wakeLock?.request('screen'); } catch {}
-    REC.len = filmLength();
-    audio.start(); t0 = REC.t0 = performance.now();
-    await play(my);
-    if (REC?.my !== my || !await wait(1200, my)) return;
-    const blob = await new Promise(res => { mr.onstop = () => res(new Blob(chunks, { type: (mr.mimeType || mime).split(';')[0] })); mr.stop(); });
-    if (REC?.my !== my) return;
+    let blob = null, M = null;
+    if (vc && (!wantAudio || ac)) try { M = await loadMuxer(); } catch {}
+    if (M) { audio.stop(); blob = await renderOffline(my, R, VW, VH, vc, wantAudio ? ac : null, M); }
+    else if (canRecord()) blob = await recordRealtime(my, R);
+    else throw new Error('这个浏览器不能生成视频。请用最新版的 Chrome（安卓 / 电脑）或 Safari（iPhone）打开。');
+    if (!blob || REC?.my !== my) return;
     REC.blob = blob; REC.lock?.release?.().catch?.(() => {}); audio.stop(); t0 = 0;
-    recUI(`视频已生成 · ${(blob.size / 1048576).toFixed(1)} MB · ${mmss((performance.now() - REC.t0) / 1000)}`, [['save', '保存视频', 'primary'], ['close', '关闭']]);
+    recUI(`视频已生成 · ${(blob.size / 1048576).toFixed(1)} MB · ${mmss(REC.dur)}`, [['save', '保存视频', 'primary'], ['close', '关闭']]);
   } catch (e) {
-    endRec(); alertBox('生成视频失败：' + (e?.message || e));
+    if (REC?.my === my) { endRec(); alertBox('生成视频失败：' + (e?.message || e)); }
   }
 }
+
 function recTick(now) {
-  if (!REC?.r || REC.blob) return;
+  if (!REC?.r || REC.blob || !REC.rt) return;
   REC.r.render(now);
   if (REC.t0 && now - (REC.lastMsg || 0) > 500) {
     REC.lastMsg = now; const el = (now - REC.t0) / 1000;
@@ -1073,7 +1181,7 @@ async function saveVideo() {
   }
 }
 function endRec() {
-  if (!REC) return; const r = REC; REC = null;
+  if (!REC) return; const r = REC; REC = null; VCLK = null;
   ++tok; try { if (r.mr && r.mr.state !== 'inactive') r.mr.stop(); } catch {}
   r.lock?.release?.().catch?.(() => {});
   audio.stop(); t0 = 0; clearShow(); overlay('title', null); overlay('ending', null);
