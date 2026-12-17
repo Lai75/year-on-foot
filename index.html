@@ -735,7 +735,7 @@ document.addEventListener('input', e => {
   if (p.startsWith('walker.')) { updateWalker(); $$('.preset').forEach(x => x.classList.remove('on')); }
   save();
 });
-$$('[data-asp]').forEach(b => b.onclick = () => { if (inCinema()) return; S.settings.aspect = b.dataset.asp; applySettings(); buildBoard(); cam.mode = 'overview'; save(); });
+$$('[data-asp]').forEach(b => b.onclick = () => { if (inCinema()) return; S.settings.aspect = b.dataset.asp; if (!isPlayer) S.settings.aspectChosen = true; applySettings(); buildBoard(); cam.mode = 'overview'; save(); });
 $('#btn-drawer').onclick = () => document.body.classList.toggle('drawer-open');
 $$('.tabs button').forEach(b => b.onclick = () => {
   $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
@@ -836,6 +836,8 @@ $('#btn-export').onclick = async () => {
   else {
     try { S = await idb.get('state'); bgmBlob = await idb.get('bgm'); } catch {}
     S = S ? normalize(S) : sampleState();
+    // 竖着拿的手机：没手动选过画幅就默认 9:16
+    if (!S.settings.aspectChosen && matchMedia('(pointer:coarse) and (orientation:portrait)').matches) S.settings.aspect = '9:16';
     if (bgmBlob) bgmURL = URL.createObjectURL(bgmBlob);
     if (innerWidth >= 900) document.body.classList.add('drawer-open');
     save();
