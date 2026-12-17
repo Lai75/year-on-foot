@@ -267,7 +267,7 @@ body.player:not(.cinema) #gate{display:grid}
     <label class="chk"><input type="checkbox" data-bind="settings.filmFrame"> 胶片边框与时间码</label>
     <h3>草稿</h3>
     <p class="hint">所有图文自动保存在本浏览器（IndexedDB）。</p>
-    <div class="batch"><button id="reset-sample">恢复默认示例</button><button id="reset-blank" class="danger">清空重来</button></div>
+    <div class="batch"><button id="reset-blank" class="danger">清空重来</button></div>
   </section>
 </aside>
 
@@ -302,80 +302,6 @@ const idb = (() => {
   return { get: k => tx('readonly', s => s.get(k)), set: (k, v) => tx('readwrite', s => s.put(v, k)) };
 })();
 
-/* ---------------- 本地占位胶片画作 ---------------- */
-function art(kind, w, h, seed) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'), R = rnd(seed);
-  const lin = (y0, y1, stops) => { const gr = g.createLinearGradient(0, y0, 0, y1); stops.forEach(([o, col]) => gr.addColorStop(o, col)); return gr; };
-  const glow = (x, y, r, rgb, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-  const ridge = (base, amp, col, f) => { const ph = R() * 9; g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 8) g.lineTo(x, h * base - amp * h * (Math.sin(x / w * f + ph) * .6 + Math.sin(x / w * f * 2.7 + ph * 2) * .3 + .5)); g.lineTo(w, h); g.fill(); };
-  if (kind === 'sunset') {
-    g.fillStyle = lin(0, h * .62, [[0, '#24183a'], [.5, '#a8466f'], [.85, '#f0915a'], [1, '#ffc98a']]); g.fillRect(0, 0, w, h * .62);
-    glow(w * .55, h * .6, w * .4, '255,170,100', .5); glow(w * .55, h * .6, w * .07, '255,238,205', 1);
-    g.fillStyle = lin(h * .62, h, [[0, '#7a3b4f'], [1, '#140d18']]); g.fillRect(0, h * .62, w, h * .38);
-    for (let i = 0; i < 180; i++) { const s = Math.pow(R(), 1.5), y = h * .62 + s * h * .38, x = w * .55 + (R() - .5) * w * (.06 + s * .5); g.fillStyle = `rgba(255,${190 + R() * 50 | 0},140,${(.6 * (1 - s)).toFixed(2)})`; g.fillRect(x, y, 8 + R() * 50, 1.5 + R() * 2); }
-    g.fillStyle = '#120b14'; g.beginPath(); g.moveTo(0, h * .64); g.lineTo(0, h * .38); g.lineTo(w * .1, h * .44); g.lineTo(w * .2, h * .52); g.lineTo(w * .3, h * .6); g.lineTo(w * .36, h * .64); g.fill();
-  } else if (kind === 'window') {
-    g.fillStyle = lin(0, h, [[0, '#1c2440'], [.55, '#4a3a5a'], [1, '#c07a52']]); g.fillRect(0, 0, w, h);
-    const cols = ['255,190,110', '255,120,90', '255,230,180', '140,180,255'];
-    for (let i = 0; i < 45; i++) glow(R() * w, h * .3 + R() * h * .65, 20 + R() * 70, cols[i % 4], .3 + R() * .4);
-    g.strokeStyle = 'rgba(220,230,255,.16)'; g.lineWidth = 1.5;
-    for (let i = 0; i < 180; i++) { const x = R() * w, y = R() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5, y + 18 + R() * 30); g.stroke(); }
-    g.fillStyle = '#0a0807'; g.beginPath(); g.rect(0, 0, w, h);
-    const x = w * .08, y = h * .06, ww = w * .84, hh = h * .86, r = w * .12;
-    g.moveTo(x + r, y); g.arcTo(x + ww, y, x + ww, y + hh, r); g.arcTo(x + ww, y + hh, x, y + hh, r); g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + ww, y, r); g.closePath(); g.fill('evenodd');
-  } else if (kind === 'field') {
-    g.fillStyle = lin(0, h * .7, [[0, '#8fa6c2'], [.7, '#f2c99a'], [1, '#f7dcb4']]); g.fillRect(0, 0, w, h);
-    glow(w * .7, h * .44, w * .35, '255,220,170', .65); glow(w * .7, h * .44, w * .04, '255,245,225', .95);
-    ridge(.56, .16, '#b9a2a0', 5); ridge(.66, .14, '#8c7380', 7); ridge(.78, .12, '#5d4a5c', 4); ridge(.92, .1, '#2e2230', 9);
-  } else if (kind === 'street') {
-    g.fillStyle = lin(0, h, [[0, '#070a18'], [.6, '#1b1630'], [1, '#2a1d28']]); g.fillRect(0, 0, w, h);
-    const vx = w * .5, vy = h * .45;
-    g.fillStyle = '#100d18'; g.beginPath(); g.moveTo(w * .05, h); g.lineTo(w * .95, h); g.lineTo(vx, vy); g.fill();
-    for (let k = 9; k >= 0; k--) {
-      const t = Math.pow(.74, k);
-      for (const s of [-1, 1]) {
-        const x = vx + s * w * .46 * t, y = vy - h * .32 * t, base = vy + h * .55 * t;
-        g.strokeStyle = 'rgba(20,18,30,.9)'; g.lineWidth = Math.max(1, 8 * t); g.beginPath(); g.moveTo(x, y); g.lineTo(x, base); g.stroke();
-        glow(x, y, 220 * t + 8, '255,180,90', .7); glow(x, y, 26 * t + 2, '255,240,210', 1);
-        g.fillStyle = `rgba(255,170,90,${(.22 * t + .05).toFixed(2)})`; g.fillRect(x - 14 * t, base, 28 * t + 1, h - base);
-      }
-    }
-  } else if (kind === 'city') {
-    g.fillStyle = lin(0, h, [[0, '#1e2546'], [.6, '#6a4a6e'], [1, '#e89466']]); g.fillRect(0, 0, w, h);
-    glow(w * .3, h * .85, w * .45, '255,160,100', .55);
-    for (let x = -10; x < w;) {
-      const bw = 50 + R() * 120, bh = h * (.18 + R() * .5);
-      g.fillStyle = '#11121b'; g.fillRect(x, h - bh, bw, bh);
-      for (let yy = h - bh + 12; yy < h - 8; yy += 16) for (let xx = x + 8; xx < x + bw - 8; xx += 14) if (R() < .32) { g.fillStyle = `rgba(255,${180 + R() * 50 | 0},110,${(.4 + R() * .5).toFixed(2)})`; g.fillRect(xx, yy, 7, 9); }
-      x += bw + R() * 8;
-    }
-  } else if (kind === 'snow') {
-    g.fillStyle = lin(0, h, [[0, '#5d7189'], [.6, '#b9c7d6'], [1, '#e8eef4']]); g.fillRect(0, 0, w, h);
-    g.fillStyle = '#eef2f6'; g.beginPath(); g.moveTo(0, h * .74); g.quadraticCurveTo(w * .5, h * .68, w, h * .76); g.lineTo(w, h); g.lineTo(0, h); g.fill();
-    for (let i = 0; i < 11; i++) {
-      const far = i < 5, x = R() * w, base = far ? h * .71 : h * (.76 + R() * .1), th = (far ? .14 : .26 + R() * .1) * h, tw = th * .42;
-      g.fillStyle = far ? '#7f8fa2' : '#26323f';
-      for (let k = 0; k < 3; k++) { g.beginPath(); g.moveTo(x, base - th + k * th * .22); g.lineTo(x - tw * (.6 + k * .2), base - th * (.45 - k * .2)); g.lineTo(x + tw * (.6 + k * .2), base - th * (.45 - k * .2)); g.fill(); }
-    }
-    for (let i = 0; i < 380; i++) { g.fillStyle = `rgba(255,255,255,${(.4 + R() * .6).toFixed(2)})`; g.beginPath(); g.arc(R() * w, R() * h, .8 + R() * 2.6, 0, 7); g.fill(); }
-  } else if (kind === 'blossom') {
-    g.fillStyle = lin(0, h, [[0, '#a9c4dc'], [.7, '#f3dde0'], [1, '#f7ece6']]); g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#3b2a2a'; g.lineWidth = 14; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(-20, h * .2); g.quadraticCurveTo(w * .4, h * .35, w * .75, h * .15); g.stroke();
-    g.lineWidth = 6; g.beginPath(); g.moveTo(w * .3, h * .3); g.quadraticCurveTo(w * .4, h * .55, w * .55, h * .6); g.stroke();
-    for (let i = 0; i < 260; i++) { const t = R(); glow(t < .7 ? R() * w * .85 : R() * w, t < .7 ? h * (.1 + R() * .5) : R() * h, 6 + R() * 16, R() < .5 ? '255,200,215' : '255,232,238', .55 + R() * .4); }
-  }
-  // 胶片后期：漏光 + 暗角 + 颗粒
-  g.globalCompositeOperation = 'screen'; glow(R() < .5 ? 0 : w, h * R(), w * .55, '255,120,60', .2); g.globalCompositeOperation = 'source-over';
-  const vg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .3, w / 2, h / 2, Math.max(w, h) * .75);
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = vg; g.fillRect(0, 0, w, h);
-  const id = g.getImageData(0, 0, w, h), d = id.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 22; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
-  g.putImageData(id, 0, 0);
-  return { src: c.toDataURL('image/jpeg', .86), ar: +(w / h).toFixed(3), caption: '' };
-}
-
 /* ---------------- 状态 ---------------- */
 const emptyMonth = () => ({ title: '', location: '', body: '', photos: [] });
 function blankState() {
@@ -388,14 +314,16 @@ function blankState() {
     walker: { hairStyle: 'short', acc: 'bag', hair: '#2b2220', skin: '#e8c4a6', coat: '#c8603a', scarf: '#d99b52', pants: '#2b2730' }
   };
 }
-function sampleState() {
-  const s = blankState(), cap = (p, c) => (p.caption = c, p), set = (m, o) => Object.assign(s.months[m], o);
-  set(1, { title: '新年第一场花开', location: '公园', body: '二月底，楼下的梅花和樱花一起开了，春天来得比想象中早。', photos: [cap(art('blossom', 1200, 900, 5), '早春')] });
-  set(2, { title: '第一次认真看完一场日落', location: '东海岸', body: '那天什么都没做，只是坐在礁石上等太阳落下去。原来慢下来，时间也会变得很长、很温柔。', photos: [cap(art('sunset', 1200, 900, 11), '18:42 · 海边')] });
-  set(5, { title: '车窗外的风一直在后退', location: '在路上', body: '一个人的长途旅行，耳机里循环同一首歌。窗外的山一座接一座。', photos: [cap(art('window', 900, 1200, 23), '车窗'), cap(art('field', 1200, 900, 37), '山野')] });
-  set(8, { title: '城市的黄昏', location: '天台', body: '下班后爬上天台，看灯一盏一盏亮起来。', photos: [cap(art('city', 1200, 900, 53), '天台')] });
-  set(11, { title: '晚归路上的路灯，和第一场雪', location: '城市夜色', body: '路灯一盏一盏亮着，像在说：辛苦了，回家吧。后来第一场雪落下，城市忽然安静了。', photos: [cap(art('street', 900, 1200, 41), '晚归'), cap(art('snow', 900, 1200, 67), '初雪')] });
-  return s;
+// 旧版本草稿里自带的示例月份：只清掉和示例一模一样的文字和照片，不碰自己加的内容
+const OLD_SAMPLES = [[1, '新年第一场花开', '公园', '二月底，楼下的梅花和樱花一起开了，春天来得比想象中早。', ['早春']], [2, '第一次认真看完一场日落', '东海岸', '那天什么都没做，只是坐在礁石上等太阳落下去。原来慢下来，时间也会变得很长、很温柔。', ['18:42 · 海边']], [5, '车窗外的风一直在后退', '在路上', '一个人的长途旅行，耳机里循环同一首歌。窗外的山一座接一座。', ['车窗', '山野']], [8, '城市的黄昏', '天台', '下班后爬上天台，看灯一盏一盏亮起来。', ['天台']], [11, '晚归路上的路灯，和第一场雪', '城市夜色', '路灯一盏一盏亮着，像在说：辛苦了，回家吧。后来第一场雪落下，城市忽然安静了。', ['晚归', '初雪']]];
+function dropSamples(s) {
+  if (s.samplesCleared) return s;
+  for (const [m, title, loc, body, caps] of OLD_SAMPLES) {
+    const mo = s.months[m]; if (mo.title !== title) continue;
+    mo.title = ''; if (mo.location === loc) mo.location = ''; if (mo.body === body) mo.body = '';
+    mo.photos = mo.photos.filter(p => !caps.includes(p.caption));
+  }
+  s.samplesCleared = true; return s;
 }
 function normalize(s) {
   const b = blankState();
@@ -812,8 +740,13 @@ $('#bgm-in').onchange = e => {
   idb.set('bgm', f).catch(() => {});
   S.settings.bgmMode = 'custom'; S.settings.bgmName = f.name; applySettings(); fillBinds($('#t4')); save();
 };
-$('#reset-sample').onclick = () => { if (!confirm('用默认示例替换当前全部图文？')) return; const st = S.settings, wk = S.walker; S = sampleState(); S.settings = st; S.walker = wk; fillBinds(); structural(); };
-$('#reset-blank').onclick = () => { if (!confirm('清空所有图文，从空白开始？')) return; const st = S.settings, wk = S.walker; S = blankState(); S.settings = st; S.walker = wk; fillBinds(); structural(); };
+let armT;
+$('#reset-blank').onclick = e => {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = '再点一次，确认清空'; clearTimeout(armT); armT = setTimeout(() => { delete b.dataset.armed; b.textContent = '清空重来'; }, 4000); return; }
+  clearTimeout(armT); delete b.dataset.armed; b.textContent = '清空重来';
+  const st = S.settings, wk = S.walker; S = blankState(); S.settings = st; S.walker = wk; fillBinds(); structural();
+};
 
 /* ---------------- 导出成品放映版 ---------------- */
 const toDataURL = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
@@ -836,7 +769,7 @@ $('#btn-export').onclick = async () => {
   if (isPlayer) { S = normalize(PRESET.state); bgmURL = PRESET.bgm; document.body.classList.add('player'); }
   else {
     try { S = await idb.get('state'); bgmBlob = await idb.get('bgm'); } catch {}
-    S = S ? normalize(S) : sampleState();
+    S = dropSamples(S ? normalize(S) : blankState());
     // 竖着拿的手机：没手动选过画幅就默认 9:16
     if (!S.settings.aspectChosen && matchMedia('(pointer:coarse) and (orientation:portrait)').matches) S.settings.aspect = '9:16';
     if (bgmBlob) bgmURL = URL.createObjectURL(bgmBlob);
