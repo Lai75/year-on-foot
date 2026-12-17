@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-visual">
 <title>走过的一年 · 年历放映</title>
 <style>
 :root{--serif:'Songti SC','Noto Serif SC','STSong','Source Han Serif SC',Georgia,serif;--mono:ui-monospace,'SF Mono','JetBrains Mono',Consolas,monospace;--sans:-apple-system,'PingFang SC','HarmonyOS Sans SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif}
@@ -46,7 +46,6 @@ body.cinema{cursor:none}
 
 /* 小人 */
 #board{transform-style:preserve-3d}
-#board::before{content:'';position:absolute;inset:-1400px;background:radial-gradient(closest-side,var(--bg2),var(--bg));pointer-events:none}
 /* 小人：背影，始终正对镜头（billboard），脚踩在地面上 */
 #walker{position:absolute;left:0;top:0;width:52px;height:84px;pointer-events:none;transform-origin:26px 84px}
 #walker svg{display:block;overflow:visible}
@@ -107,8 +106,11 @@ body.cinema{cursor:none}
 
 /* 叠加层 */
 #vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 120% 70% at 50% 0%,var(--glow),transparent 60%),radial-gradient(ellipse at center,transparent 52%,var(--vig) 140%)}
-#grain{position:absolute;inset:-60%;pointer-events:none;opacity:var(--grain);mix-blend-mode:overlay;animation:grain .7s steps(6) infinite;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
-@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-4%,3%)}40%{transform:translate(3%,-4%)}60%{transform:translate(-2%,4%)}80%{transform:translate(4%,1%)}}
+#grain{position:absolute;inset:-64px;pointer-events:none;opacity:calc(var(--grain)*.55);background-image:var(--noise);will-change:transform;animation:grain .7s steps(6) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-40px,30px)}40%{transform:translate(30px,-40px)}60%{transform:translate(-20px,40px)}80%{transform:translate(40px,10px)}}
+/* 触屏 / 省电：颗粒静止，去掉昂贵的阴影与毛玻璃 */
+@media (pointer:coarse),(prefers-reduced-motion:reduce){#grain{animation:none;will-change:auto}}
+@media (pointer:coarse){.month,.month.cur{transition:none}.month{box-shadow:0 4px 10px var(--shadow)}.month.cur{box-shadow:0 0 0 2px var(--accent)}#topbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:#0e0d0c}.pf.old{filter:none;opacity:.8}}
 #frame{position:absolute;inset:3cqmin;pointer-events:none;font:1.55cqmin/1 var(--mono);letter-spacing:.18em;color:var(--ink);opacity:.55;display:none}
 body.framed #frame{display:block}
 #frame i{position:absolute;width:4cqmin;height:4cqmin;border:1px solid currentColor}
@@ -403,7 +405,7 @@ function normalize(s) {
 
 let S, bgmBlob = null, bgmURL = null;
 const isPlayer = !!PRESET;
-const save = debounce(() => { if (!isPlayer) idb.set('state', S).catch(() => {}); }, 400);
+const save = debounce(() => { if (!isPlayer) idb.set('state', S).catch(() => {}); }, 1200);
 const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 const setPath = (o, p, v) => { const ks = p.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 const hasContent = m => S.months[m].photos.length || S.months[m].title || S.months[m].body;
@@ -414,7 +416,8 @@ const LAYOUT = {
   '9:16': { W: 900, H: 1600, C: 3, R: 4, x0: 51, y0: 260, cw: 246, ch: 220, gx: 30, road: 90, hx: 51, hy: 90 }
 };
 const board = $('#board'), stage = $('#stage');
-let L, path = [], pathLen = 0, stopS = [], cardBox = [], monthDays = [], walkerEl, roadLit;
+let L, path = [], pathLen = 0, stopS = [], cardBox = [], monthDays = [], walkerEl, roadLit, wshadowEl;
+const fMonthEl = $('#f-month');
 const W = { s: 0, target: 0, dir: 1, walking: false, resolve: null };
 // 镜头：x,y 注视点（画板坐标）；a 偏航；p 俯仰（0=正俯视）；z 缩放；oy 注视点在屏幕上的下移量
 const cam = { x: 0, y: 0, a: 0, p: 0, z: 1, oy: 0, mode: 'overview', m: 0 };
@@ -451,7 +454,7 @@ function buildBoard() {
   html += `<div id="wshadow"></div><div id="walker">${walkerSVG(S.walker)}</div>`;
   board.innerHTML = html;
   board.style.width = BW + 'px'; board.style.height = BH + 'px';
-  walkerEl = $('#walker'); roadLit = $('#road .r1');
+  walkerEl = $('#walker'); roadLit = $('#road .r1'); wshadowEl = $('#wshadow'); lastWf = '';
   monthDays = $$('.month', board).map(el => ({ el, days: $$('.d', el), lit: -1 }));
   $('#f-year').textContent = S.prologue.year;
   resize(); placeWalker(true);
@@ -492,7 +495,7 @@ function posAt(s) {
 function placeWalker(force) {
   const p = posAt(W.s);
   W.pos = p;
-  $('#wshadow').style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
+  wshadowEl.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px)`;
   walkerEl.classList.toggle('walking', W.walking);
   roadLit.setAttribute('stroke-dashoffset', (pathLen - W.s).toFixed(1));
   // 走过的日子被点亮
@@ -501,7 +504,7 @@ function placeWalker(force) {
     if (n !== md.lit || force) { md.days.forEach((d, i) => d.classList.toggle('on', i < n)); md.lit = n; }
   }
   const cur = Math.max(0, stopS.findLastIndex(x => x - L.cw / 2 <= W.s));
-  $('#f-month').textContent = `${ME[cur]} · ${pad2(cur + 1)} / 12`;
+  const fm = `${ME[cur]} · ${pad2(cur + 1)} / 12`; if (fm !== fMonthEl.textContent) fMonthEl.textContent = fm;
 }
 function resize() {
   sw = stage.clientWidth; sh = stage.clientHeight;
@@ -519,7 +522,8 @@ function camTarget() {
   return { x: p.x, y: p.y, a: -90 - p.h, p: TUNE.followPitch, z: fit * TUNE.followZoom, oy: sh * TUNE.followOy };
 }
 const snapCam = () => Object.assign(cam, camTarget());
-let last = performance.now(), lastTf = '', t0 = 0;
+const fogEl = $('#fog'), tcEl = $('#f-tc');
+let last = performance.now(), lastTf = '', lastWf = '', lastFog = '', lastP = '', lastTc = '', t0 = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
@@ -535,14 +539,15 @@ function loop(now) {
   const P = Math.max(sw, sh) * .9, D = P / cam.z - P;
   const tf = `translate3d(${(sw / 2).toFixed(1)}px,${(sh / 2 + cam.oy).toFixed(1)}px,${(-D).toFixed(1)}px) rotateX(${cam.p.toFixed(2)}deg) rotateZ(${cam.a.toFixed(2)}deg) translate(${(-cam.x).toFixed(1)}px,${(-cam.y).toFixed(1)}px)`;
   if (tf !== lastTf) {
-    stage.style.perspective = P.toFixed(0) + 'px';
+    const ps = P.toFixed(0) + 'px'; if (ps !== lastP) stage.style.perspective = lastP = ps;
     board.style.transform = lastTf = tf;
-    $('#fog').style.opacity = Math.min(1, cam.p / 55).toFixed(2);
+    const fo = Math.min(1, cam.p / 55).toFixed(2); if (fo !== lastFog) fogEl.style.opacity = lastFog = fo;
   }
   // 小人是正对镜头的立牌：抵消画板的偏航与俯仰，脚踩在路上
   const w = W.pos;
-  walkerEl.style.transform = `translate(${(w.x - 26).toFixed(1)}px,${(w.y - 84).toFixed(1)}px) rotateZ(${(-cam.a).toFixed(2)}deg) rotateX(${(-cam.p).toFixed(2)}deg)`;
-  if (t0) { const f = Math.floor((now - t0) / 1000 * 24); $('#f-tc').textContent = `00:${pad2(Math.floor(f / 1440) % 60)}:${pad2(Math.floor(f / 24) % 60)}:${pad2(f % 24)}`; }
+  const wf = `translate(${(w.x - 26).toFixed(1)}px,${(w.y - 84).toFixed(1)}px) rotateZ(${(-cam.a).toFixed(2)}deg) rotateX(${(-cam.p).toFixed(2)}deg)`;
+  if (wf !== lastWf) walkerEl.style.transform = lastWf = wf;
+  if (t0 && S.settings.filmFrame) { const f = Math.floor((now - t0) / 1000 * 24), tc = `00:${pad2(Math.floor(f / 1440) % 60)}:${pad2(Math.floor(f / 24) % 60)}:${pad2(f % 24)}`; if (tc !== lastTc) tcEl.textContent = lastTc = tc; }
 }
 
 /* ---------------- 放映脚本 ---------------- */
@@ -725,7 +730,8 @@ document.addEventListener('input', e => {
   const p = el.dataset.bind;
   setPath(S, p, el.type === 'checkbox' ? el.checked : el.value);
   if (p.startsWith('settings.')) { applySettings(); fillBinds($('#topbar')); fillBinds($('#t4')); }
-  if (p.startsWith('prologue.')) scheduleBoard();
+  if (p === 'prologue.year') scheduleBoard();
+  else if (p === 'prologue.title') { const em = $('.b-head em', board); if (em) em.textContent = S.prologue.title; }
   if (p.startsWith('walker.')) { updateWalker(); $$('.preset').forEach(x => x.classList.remove('on')); }
   save();
 });
@@ -834,6 +840,9 @@ $('#btn-export').onclick = async () => {
     if (innerWidth >= 900) document.body.classList.add('drawer-open');
     save();
   }
+  { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), im = x.createImageData(128, 128), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.random() < .5 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = Math.random() * 90; }
+    x.putImageData(im, 0, 0); document.documentElement.style.setProperty('--noise', `url(${c.toDataURL()})`); }
   applySettings(); fillBinds(); renderMonthList(); buildBoard(); updateWalker();
   snapCam();
   requestAnimationFrame(loop);
